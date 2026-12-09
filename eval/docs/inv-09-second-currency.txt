@@ -1,0 +1,12 @@
+Oceanic Freight Forwarding Ltd.
+
+INVOICE
+Invoice No: OFF-2026-311
+Date: 2026-09-03
+Due Date: 2026-10-03
+
+Sea freight Shanghai - Jebel Ali (1x40ft)     USD 2,750.00
+Documentation fee                              USD 120.00
+
+Subtotal: USD 2,870.00
+Total: USD 2,870.00 (AED 10,540.00)

@@ -1,21 +1,28 @@
 import asyncio
 import contextlib
+import copy
 import hmac
+import logging
+import math
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, HTTPException, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .config import BASE_DIR, Settings, load_settings, load_workflows
-from .db import Contact, Database, Invoice, Notification, Run, Task
+from .db import Contact, Database, Invoice, Notification, RuleOverride, Run, Task
+from .demo import BudgetedLLM, LLMBudget, RateLimiter, client_ip, reset_demo, reset_loop
 from .engine import Engine, EngineError
-from .ingest import extract_text
-from .llm import build_llm
+from .ingest import MAX_BYTES, extract_text
+from . import evals as evals_mod
+from . import rules as rules_mod
+from .llm import HeuristicLLM, build_llm
+from .mailbox import Mailbox, MailSettings
 from .reports import compute_stats, daily_report, send_daily_report
 from .serializers import row_to_dict, run_to_dict
 from .steps import STEPS
@@ -23,6 +30,13 @@ from .steps import STEPS
 STATIC_DIR = Path(__file__).parent / "static"
 SAMPLES_DIR = BASE_DIR / "samples"
 DATA_MODELS = {"contacts": Contact, "tasks": Task, "invoices": Invoice, "notifications": Notification}
+WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",                       # nobody should be able to frame the approve button
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
 
 
 class RunIn(BaseModel):
@@ -34,6 +48,19 @@ class RunIn(BaseModel):
 class WebhookIn(BaseModel):
     text: str = Field(min_length=1, max_length=200_000)
     source: str = "webhook"
+
+
+class RuleEdit(BaseModel):
+    index: int
+    enabled: bool | None = None
+    value: float | list[str] | None = None
+
+
+class RulesIn(BaseModel):
+    minutes_saved: int | None = None
+    reason: str | None = Field(default=None, max_length=200)
+    conditions: list[RuleEdit] = []
+    updated_by: str | None = Field(default=None, max_length=120)
 
 
 class DecisionIn(BaseModel):
@@ -57,32 +84,119 @@ async def _report_loop(database: Database, workflows: dict, hour: int) -> None:
 
 def create_app(settings: Settings | None = None, llm=None, database_url: str | None = None,
                steps: dict | None = None, workflows: dict | None = None,
-               backoff: float | None = None) -> FastAPI:
+               backoff: float | None = None, imap_factory=None) -> FastAPI:
     settings = settings or load_settings()
     database = Database(database_url or settings.database_url)
     llm = llm or build_llm(settings.anthropic_api_key, settings.llm_model)
+    budget = None
+    if settings.llm_daily_call_cap > 0 and llm.name != "heuristic":     # only paid models need a cap
+        budget = LLMBudget(database, settings.llm_daily_call_cap)
+        llm = BudgetedLLM(llm, budget)
     wf_config = workflows if workflows is not None else load_workflows(settings.workflows_path)
-    engine = Engine(wf_config, steps or STEPS, llm, max_retries=settings.max_retries,
-                    backoff=settings.retry_backoff if backoff is None else backoff)
+    default_config = copy.deepcopy(wf_config)       # what workflows.json says, kept for "reset"
+    with database.sessionmaker() as _db:
+        rules_mod.load_overrides(_db, wf_config)
+    retry_backoff = settings.retry_backoff if backoff is None else backoff
+    engine = Engine(wf_config, steps or STEPS, llm, max_retries=settings.max_retries, backoff=retry_backoff)
+    # Sample data in a public demo is always processed by the free rules engine, so a cold start or a
+    # scheduled reset never spends AI budget.
+    seed_engine = (Engine(wf_config, steps or STEPS, HeuristicLLM(), max_retries=settings.max_retries,
+                          backoff=retry_backoff) if settings.demo_mode else engine)
+
+    # A public demo never reads a real inbox: strangers would be able to see the mail.
+    mail_settings = (MailSettings() if settings.demo_mode else
+                     MailSettings(host=settings.imap_host, port=settings.imap_port, user=settings.imap_user,
+                                  password=settings.imap_password, folder=settings.imap_folder,
+                                  poll_seconds=settings.imap_poll_seconds, lookback_days=settings.imap_lookback_days,
+                                  max_per_poll=settings.imap_max_per_poll, use_ssl=settings.imap_ssl))
+    mailbox = Mailbox(mail_settings, database, engine, imap_factory=imap_factory)
+
+    def run_seed(db: Session, eng: Engine) -> list[dict]:
+        """Run every bundled sample through its workflow (idempotent thanks to dedup)."""
+        plan = [("email_to_crm", SAMPLES_DIR / "emails"), ("invoice_to_approval", SAMPLES_DIR / "invoices")]
+        results = []
+        for workflow, folder in plan:
+            for path in sorted(folder.glob("*.txt")):
+                run, duplicate = eng.submit(db, workflow, path.read_text(encoding="utf-8"), f"demo:{path.name}")
+                results.append({"file": path.name, "run_id": run.id, "status": run.status, "duplicate": duplicate})
+        return results
+
+    def seed_if_empty() -> None:
+        with database.sessionmaker() as db:
+            if not db.scalar(select(func.count()).select_from(Run)):
+                run_seed(db, seed_engine)
+
+    def reset_workspace() -> None:
+        reset_demo(database, wf_config, default_config, lambda db: run_seed(db, seed_engine))
+
+    limiter = None
+    if settings.rate_limit_per_minute > 0 or settings.rate_limit_per_hour > 0:
+        limiter = RateLimiter([(n, w) for n, w in ((settings.rate_limit_per_minute, 60),
+                                                   (settings.rate_limit_per_hour, 3600)) if n > 0])
+
+    def check_size(text: str) -> None:
+        if settings.max_input_chars and len(text) > settings.max_input_chars:
+            raise EngineError(f"This demo accepts up to {settings.max_input_chars:,} characters per run "
+                              f"(this one has {len(text):,}).", 413)
+
+    async def _mail_loop() -> None:
+        while True:
+            try:
+                await asyncio.to_thread(mailbox.poll_once)
+            except EngineError:
+                pass                                   # already recorded in mailbox.last_error
+            except Exception:  # noqa: BLE001 - keep the loop alive whatever happens
+                logging.getLogger("handoff.mailbox").exception("Unexpected mailbox error")
+            await asyncio.sleep(settings.imap_poll_seconds)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
-        task = None
+        task = demo_task = None
+        mail_task = asyncio.create_task(_mail_loop()) if mailbox.settings.configured else None
         if settings.daily_report_hour_utc is not None:
             task = asyncio.create_task(_report_loop(database, wf_config, settings.daily_report_hour_utc))
+        if settings.demo_mode:
+            if settings.demo_autoseed:
+                await asyncio.to_thread(seed_if_empty)      # first visitor lands on a populated dashboard
+            if settings.demo_reset_hours > 0:
+                demo_task = asyncio.create_task(reset_loop(settings.demo_reset_hours, reset_workspace))
         yield
-        if task:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        for t in (mail_task, task, demo_task):
+            if t:
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await t
 
     app = FastAPI(title="Handoff AI", version="1.0.0", lifespan=lifespan)
     app.state.engine = engine
     app.state.database = database
+    app.state.reset_workspace = reset_workspace
 
     @app.exception_handler(EngineError)
     async def engine_error_handler(_, exc: EngineError):
         return JSONResponse(status_code=exc.status_code, content={"detail": str(exc)})
+
+    def caller_ip(request: Request) -> str:
+        return client_ip(request.client.host if request.client else None,
+                         request.headers.get("x-forwarded-for"), settings.trusted_proxy_hops)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        """Rate-limit write requests (when configured) and add security headers to every response."""
+        wait = 0.0
+        if limiter and request.method in WRITE_METHODS and request.url.path.startswith("/api/"):
+            wait = limiter.hit(caller_ip(request))
+        if wait > 0:
+            seconds = max(1, math.ceil(wait))
+            response = JSONResponse(
+                status_code=429, headers={"Retry-After": str(seconds)},
+                content={"detail": f"You're going a little fast. Please wait {seconds} "
+                                   f"second{'s' if seconds != 1 else ''} and try again."})
+        else:
+            response = await call_next(request)
+        for name, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
 
     def get_db():
         session = database.sessionmaker()
@@ -109,7 +223,19 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
     @app.get("/api/health")
     def health():
         return {"status": "ok", "llm": llm.name, "auth_required": bool(settings.api_key),
-                "workflows": list(wf_config)}
+                "workflows": list(wf_config),
+                "demo": {"enabled": settings.demo_mode, "reset_hours": settings.demo_reset_hours,
+                         "max_input_chars": settings.max_input_chars or None,
+                         "ai_calls_left": budget.left() if budget else None}}
+
+    @app.get("/api/whoami")
+    def whoami(request: Request):
+        """The address the server believes the caller has. After deploying behind a proxy, call this to check
+        TRUSTED_PROXY_HOPS: client_ip must be your own public address, even when you send a forged
+        X-Forwarded-For header."""
+        return {"client_ip": caller_ip(request), "peer": request.client.host if request.client else None,
+                "x_forwarded_for": request.headers.get("x-forwarded-for"),
+                "trusted_proxy_hops": settings.trusted_proxy_hops}
 
     api = APIRouter(prefix="/api", dependencies=[Depends(require_key)])
 
@@ -121,8 +247,62 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
             for name, wf in wf_config.items()
         ]
 
+    eval_cache: dict = {}
+
+    @api.get("/eval")
+    def evaluation():
+        """How accurate each engine is on the labelled documents (see app/evals.py). Read-only: scoring Claude
+        spends API credit, so that is done from the command line and the saved result is shown here."""
+        try:
+            out = evals_mod.report(default_config, cache=eval_cache)
+        except (OSError, ValueError) as exc:        # the labelled documents are missing or unreadable in this build
+            raise HTTPException(status_code=503, detail="The evaluation documents are not available in this build.") from exc
+        out["claude_configured"] = bool(settings.anthropic_api_key)
+        return out
+
+    @api.get("/mailbox")
+    def mailbox_status():
+        return mailbox.status()
+
+    @api.post("/mailbox/poll")
+    def mailbox_poll():
+        return {"result": mailbox.poll_once(), "status": mailbox.status()}
+
+    @api.get("/rules")
+    def get_rules(db: Session = Depends(get_db)):
+        overrides = {o.workflow: o for o in db.query(RuleOverride).all()}
+        return {"workflows": [rules_mod.describe(n, wf, default_config[n], overrides.get(n))
+                              for n, wf in wf_config.items()],
+                "intents": list(rules_mod.INTENTS)}
+
+    def _rule_view(db: Session, name: str) -> dict:
+        return rules_mod.describe(name, wf_config[name], default_config[name], db.get(RuleOverride, name))
+
+    @api.put("/rules/{workflow}")
+    def put_rules(workflow: str, body: RulesIn, db: Session = Depends(get_db)):
+        if workflow not in wf_config:
+            raise HTTPException(status_code=404, detail=f"Unknown workflow '{workflow}'")
+        payload = body.model_dump(exclude_none=True, exclude={"updated_by"})
+        payload["conditions"] = [c.model_dump(exclude_none=True) for c in body.conditions]
+        data = rules_mod.build_override(wf_config[workflow], payload)
+        rules_mod.apply_override(wf_config[workflow], data)
+        rules_mod.save_override(db, workflow, data, body.updated_by)
+        return _rule_view(db, workflow)
+
+    @api.delete("/rules/{workflow}")
+    def reset_rules(workflow: str, db: Session = Depends(get_db)):
+        if workflow not in wf_config:
+            raise HTTPException(status_code=404, detail=f"Unknown workflow '{workflow}'")
+        row = db.get(RuleOverride, workflow)
+        if row is not None:
+            db.delete(row)
+            db.commit()
+        rules_mod.restore_defaults(wf_config[workflow], default_config[workflow])
+        return _rule_view(db, workflow)
+
     @api.post("/runs", status_code=201)
     def create_run(body: RunIn, response: Response, db: Session = Depends(get_db)):
+        check_size(body.text)
         run, duplicate = engine.submit(db, body.workflow, body.text, body.source)
         if duplicate:
             response.status_code = 200
@@ -131,6 +311,7 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
     @api.post("/webhooks/{workflow}", status_code=201)
     def webhook(workflow: str, body: WebhookIn, response: Response, db: Session = Depends(get_db)):
         """Entry point for n8n / Zapier / any HTTP caller."""
+        check_size(body.text)
         run, duplicate = engine.submit(db, workflow, body.text, body.source)
         if duplicate:
             response.status_code = 200
@@ -139,7 +320,9 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
     @api.post("/runs/upload", status_code=201)
     def upload_run(response: Response, workflow: str = Form(...), file: UploadFile = File(...),
                    db: Session = Depends(get_db)):
-        text = extract_text(file.filename or "", file.file.read(5 * 1024 * 1024 + 1))
+        limit = settings.max_upload_bytes or MAX_BYTES
+        text = extract_text(file.filename or "", file.file.read(limit + 1), max_bytes=limit)
+        check_size(text)
         run, duplicate = engine.submit(db, workflow, text, f"upload:{file.filename}")
         if duplicate:
             response.status_code = 200
@@ -205,14 +388,7 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
     @api.post("/demo/seed")
     def seed(db: Session = Depends(get_db)):
         """Run every bundled sample through its workflow (idempotent thanks to dedup)."""
-        plan = [("email_to_crm", SAMPLES_DIR / "emails"), ("invoice_to_approval", SAMPLES_DIR / "invoices")]
-        results = []
-        for workflow, folder in plan:
-            for path in sorted(folder.glob("*.txt")):
-                run, duplicate = engine.submit(db, workflow, path.read_text(encoding="utf-8"),
-                                               f"demo:{path.name}")
-                results.append({"file": path.name, "run_id": run.id, "status": run.status,
-                                "duplicate": duplicate})
+        results = run_seed(db, seed_engine)
         return {"submitted": len(results), "new": sum(not r["duplicate"] for r in results),
                 "duplicates": sum(r["duplicate"] for r in results), "runs": results}
 

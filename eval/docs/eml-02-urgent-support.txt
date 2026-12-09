@@ -1,0 +1,11 @@
+From: Hannah Weber <hannah.weber@alpine-logistik.de>
+Subject: URGENT - dashboard shows error after update
+Date: Tue, 03 Nov 2026 07:41:00 +0100
+
+Hello,
+
+Since this morning every user gets an error when opening the dashboard. This is blocking our dispatch team, please fix this immediately.
+
+Thanks,
+Hannah Weber
+Company: Alpine Logistik

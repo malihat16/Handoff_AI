@@ -47,7 +47,8 @@
             "reason": "Invoice needs manager approval",
             "conditions": [
               {"field": "invoice.total", "gt": 1000},
-              {"field": "invoice.confidence", "lt": 0.6}
+              {"field": "invoice.confidence", "lt": 0.6},
+              {"field": "invoice.not_in_document", "nonempty": true, "because": "Not found in the document"}
             ]
           }
         },

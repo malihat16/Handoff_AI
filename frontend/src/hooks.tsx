@@ -3,7 +3,7 @@ import {
   type ReactNode,
 } from 'react';
 import { errorMessage } from './api';
-import type { Stats } from './types';
+import type { DemoInfo, Stats } from './types';
 
 // ---------------------------------------------------------------- refresh bus
 interface RefreshValue {
@@ -138,6 +138,10 @@ export const StatsContext = createContext<{ stats: Stats | null; loaded: boolean
   stats: null, loaded: false, error: null,
 });
 export const useStats = () => useContext(StatsContext);
+
+/** Set when the server runs as a public demo (shared workspace, limits, scheduled resets). */
+export const DemoContext = createContext<DemoInfo | null>(null);
+export const useDemo = () => useContext(DemoContext);
 
 export interface Actions {
   openNewRun: () => void;

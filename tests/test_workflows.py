@@ -171,3 +171,33 @@ def test_upload_rejects_unsupported_type(client):
 def test_unknown_workflow_is_404_and_empty_input_is_422(client):
     assert client.post("/api/runs", json={"workflow": "nope", "text": "x"}).status_code == 404
     assert client.post("/api/runs", json={"workflow": "email_to_crm", "text": "   "}).status_code == 422
+
+
+# ----------------------------------------------------------------- OCR
+import shutil  # noqa: E402
+
+import pytest  # noqa: E402
+
+from conftest import SAMPLES  # noqa: E402
+
+SCANNED = SAMPLES / "pdf" / "palm_logistics_scanned.pdf"
+needs_tesseract = pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+
+
+@needs_tesseract
+def test_scanned_pdf_is_read_with_ocr(client):
+    r = client.post("/api/runs/upload", data={"workflow": "invoice_to_approval"},
+                    files={"file": ("scan.pdf", SCANNED.read_bytes(), "application/pdf")})
+    assert r.status_code == 201, r.text
+    run = r.json()["run"]
+    assert run["status"] == "awaiting_approval"          # 2,835 is above the 1,000 approval threshold
+    assert run["headline"]["title"].startswith("Palm Logistics")
+    inv = client.get("/api/data/invoices").json()[0]
+    assert (inv["invoice_number"], inv["total"]) == ("PL-2026-0456", 2835.0)
+
+
+def test_scanned_pdf_without_tesseract_gives_a_helpful_error(client, monkeypatch):
+    monkeypatch.setattr("app.ingest.shutil.which", lambda _: None)
+    r = client.post("/api/runs/upload", data={"workflow": "invoice_to_approval"},
+                    files={"file": ("scan.pdf", SCANNED.read_bytes(), "application/pdf")})
+    assert r.status_code == 422 and "Tesseract" in r.json()["detail"]

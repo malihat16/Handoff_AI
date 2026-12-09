@@ -1,0 +1,13 @@
+Quick Invoice Finance Ltd
+Level 9, ICD Brookfield Place, DIFC, Dubai
+
+INVOICE
+Invoice No: QIF-1002
+Date: 2026-01-27
+Due Date: 2026-02-26
+
+Platform subscription (Jan)    AED 2,500.00
+
+Subtotal: AED 2,500.00
+VAT (5%): AED 125.00
+Total: AED 2,625.00

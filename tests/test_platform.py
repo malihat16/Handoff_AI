@@ -107,6 +107,17 @@ def test_stats_and_daily_report(client):
     assert "email" in channels
 
 
+def test_total_runs_counts_blocked_duplicates(client):
+    submit(client, "invoice_to_approval", sample("invoices", "02_cloud_hosting.txt"))
+    submit(client, "invoice_to_approval", sample("invoices", "03_cloud_hosting_resent.txt"))  # blocked duplicate
+
+    stats = client.get("/api/stats").json()
+    t = stats["totals"]
+    assert (t["blocked"], t["failed"]) == (1, 0)                    # a blocked duplicate is not a failure...
+    assert t["runs"] == 2                                           # ...but it is a run
+    assert t["runs"] == stats["by_workflow"]["invoice_to_approval"]["runs"] == stats["last_7_days"][-1]["runs"]
+
+
 def test_demo_seed_is_idempotent(client):
     first = client.post("/api/demo/seed").json()
     assert first["submitted"] == 10 and first["new"] == 10
@@ -275,3 +286,63 @@ def test_stats_split_auto_handled_from_person_decided(client):
     client.post(f"/api/runs/{big['id']}/approve", json={"approver": "Hammad"})
     t = client.get("/api/stats").json()["totals"]
     assert (t["completed"], t["decided_by_person"]) == (2, 1)
+
+
+# ------------------------------------------------------------------ rules editor
+def _approval_rules(client, workflow):
+    wf = next(w for w in client.get("/api/rules").json()["workflows"] if w["workflow"] == workflow)
+    return wf
+
+
+def test_rules_are_listed_in_plain_terms(client):
+    wf = _approval_rules(client, "invoice_to_approval")
+    assert wf["editable"] and not wf["customised"]
+    total = wf["conditions"][0]
+    assert (total["label"], total["kind"], total["value"]) == ("Invoice total is above", "above", 1000)
+    topics = _approval_rules(client, "email_to_crm")["conditions"][0]
+    assert topics["kind"] == "one_of" and "complaint" in topics["value"] and "billing" in topics["options"]
+
+
+def test_raising_the_threshold_changes_what_needs_approval_and_survives_restart(tmp_path):
+    from conftest import make_client
+
+    url = f"sqlite:///{tmp_path / 'rules.db'}"
+    with make_client(database_url=url) as c:
+        before = submit(c, "invoice_to_approval", sample("invoices", "02_cloud_hosting.txt"))["run"]
+        assert before["status"] == "awaiting_approval"            # 12,600 > 1,000
+        r = c.put("/api/rules/invoice_to_approval", json={
+            "minutes_saved": 20, "conditions": [{"index": 0, "value": 50000}], "updated_by": "Hammad"})
+        assert r.status_code == 200 and r.json()["customised"] and r.json()["updated_by"] == "Hammad"
+        after = submit(c, "invoice_to_approval", sample("invoices", "01_office_supplies.txt"))["run"]
+        assert after["status"] == "completed"
+    with make_client(database_url=url) as c:                        # a fresh process reads the saved rules
+        wf = _approval_rules(c, "invoice_to_approval")
+        assert wf["conditions"][0]["value"] == 50000 and wf["minutes_saved"] == 20
+        assert next(w for w in c.get("/api/workflows").json() if w["name"] == "invoice_to_approval")["minutes_saved"] == 20
+
+
+def test_a_rule_can_be_switched_off_and_reset_restores_the_defaults(client):
+    off = client.put("/api/rules/email_to_crm", json={"conditions": [{"index": 0, "enabled": False}]})
+    assert off.status_code == 200
+    complaint = submit(client, "email_to_crm", sample("emails", "03_complaint.txt"))["run"]
+    assert complaint["status"] == "completed"                      # complaint rule is off, confidence rule still on
+    reset = client.delete("/api/rules/email_to_crm").json()
+    assert not reset["customised"] and reset["conditions"][0]["enabled"] is True
+
+
+def test_invalid_rule_edits_are_rejected_with_a_reason(client):
+    bad = lambda body: client.put("/api/rules/invoice_to_approval", json=body)  # noqa: E731
+    assert bad({"conditions": [{"index": 0, "value": -5}]}).status_code == 422
+    assert bad({"conditions": [{"index": 9, "value": 5}]}).status_code == 422
+    assert bad({"conditions": [{"index": 1, "value": 3}]}).status_code == 422      # confidence is 0 to 1
+    assert bad({"minutes_saved": 100000}).status_code == 422
+    assert bad({"reason": "  "}).status_code == 422
+    assert client.put("/api/rules/email_to_crm", json={"conditions": [{"index": 0, "value": ["nonsense"]}]}).status_code == 422
+    assert client.put("/api/rules/email_to_crm", json={"conditions": [{"index": 0, "value": []}]}).status_code == 422
+    assert client.put("/api/rules/nope", json={}).status_code == 404
+    assert _approval_rules(client, "invoice_to_approval")["customised"] is False
+
+
+def test_rule_edit_timestamp_is_timezone_aware(client):
+    r = client.put("/api/rules/invoice_to_approval", json={"minutes_saved": 16}).json()
+    assert r["updated_at"].endswith("+00:00")

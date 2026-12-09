@@ -1,0 +1,12 @@
+Nordic Wind Components AB
+INVOICE
+Invoice No: NWC-2026-1180
+Date: 1 September 2026
+Payment due: 1 October 2026
+
+Rotor blade set (3 pcs)      €48,500.00
+Transport & insurance        €1,750.00
+
+Subtotal: €50,250.00
+VAT (25%): €12,562.50
+Total: €62,812.50

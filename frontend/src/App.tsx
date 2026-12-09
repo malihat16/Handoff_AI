@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, errorMessage, onUnauthorized } from './api';
 import { Icon, Logo, type IconName } from './components/Icon';
+import { DemoBanner } from './components/DemoBanner';
 import { KeyDialog } from './components/KeyDialog';
 import { NewRunDialog } from './components/NewRunDialog';
 import { Tour } from './components/Tour';
 import {
-  ActionsContext, RefreshContext, StatsContext, ToastProvider, useRoute, useTheme, useToast, usePoll,
+  ActionsContext, DemoContext, RefreshContext, StatsContext, ToastProvider, useRoute, useTheme, useToast, usePoll,
   type ThemeChoice,
 } from './hooks';
 import Approvals from './pages/Approvals';
+import Evaluation from './pages/Evaluation';
 import Help from './pages/Help';
 import Overview from './pages/Overview';
 import Records from './pages/Records';
 import Reports from './pages/Reports';
 import RunDetail from './pages/RunDetail';
 import Runs from './pages/Runs';
+import Settings from './pages/Settings';
 
 const NAV: { key: string; href: string; label: string; icon: IconName }[] = [
   { key: '', href: '#/', label: 'Overview', icon: 'overview' },
@@ -22,11 +25,13 @@ const NAV: { key: string; href: string; label: string; icon: IconName }[] = [
   { key: 'runs', href: '#/runs', label: 'Runs', icon: 'route' },
   { key: 'records', href: '#/records', label: 'Records', icon: 'database' },
   { key: 'reports', href: '#/reports', label: 'Daily report', icon: 'report' },
+  { key: 'evaluation', href: '#/evaluation', label: 'AI evaluation', icon: 'sparkle' },
+  { key: 'settings', href: '#/settings', label: 'Settings', icon: 'sliders' },
   { key: 'help', href: '#/help', label: 'Help', icon: 'info' },
 ];
 
 const TITLES: Record<string, string> = {
-  '': 'Overview', approvals: 'Approvals', runs: 'Runs', records: 'Records', reports: 'Daily report', help: 'Help and support',
+  '': 'Overview', approvals: 'Approvals', runs: 'Runs', records: 'Records', reports: 'Daily report', evaluation: 'AI evaluation', settings: 'Settings', help: 'Help and support',
 };
 
 const THEMES: { value: ThemeChoice; icon: IconName; label: string }[] = [
@@ -135,7 +140,15 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
   }, [title]);
 
   const llm = health.data?.llm;
-  const engine = health.error ? 'Server unreachable' : !llm ? 'Connecting…' : llm === 'heuristic' ? 'Built-in rules engine' : `Claude (${llm})`;
+  const demo = health.data?.demo ?? null;
+  const left = demo?.ai_calls_left;
+  const claude = llm?.replace(/^anthropic:/, '');
+  const engine = health.error ? 'Server unreachable'
+    : !llm ? 'Connecting…'
+    : llm === 'heuristic' ? 'Built-in rules engine'
+    : left === 0 ? 'Rules engine (daily Claude budget used)'
+    : left != null ? `Claude (${claude}), ${left} AI runs left today`
+    : `Claude (${claude})`;
 
   let page;
   switch (section) {
@@ -144,6 +157,8 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
     case 'runs': page = route.path[1] && Number.isFinite(Number(route.path[1])) ? <RunDetail id={Number(route.path[1])} /> : <Runs route={route} />; break;
     case 'records': page = <Records route={route} />; break;
     case 'reports': page = <Reports />; break;
+    case 'evaluation': page = <Evaluation />; break;
+    case 'settings': page = <Settings />; break;
     case 'help': page = <Help />; break;
     default:
       page = (
@@ -156,6 +171,7 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
 
   return (
     <StatsContext.Provider value={stats}>
+      <DemoContext.Provider value={demo}>
       <ActionsContext.Provider value={actions}>
         <div className="app">
           <aside className="rail">
@@ -186,6 +202,7 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
             </div>
           </aside>
           <div className="main">
+            <DemoBanner />
             <header className="topbar">
               <h1 className="topbar__title">{title}</h1>
               <div className="topbar__right">
@@ -208,6 +225,7 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
         <KeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} />
         <Tour open={tour} onClose={closeTour} />
       </ActionsContext.Provider>
+      </DemoContext.Provider>
     </StatsContext.Provider>
   );
 }

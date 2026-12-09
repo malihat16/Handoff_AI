@@ -1,0 +1,10 @@
+Peak Performance Gym Equipment LLC
+Invoice No: PPG-4040
+Invoice Date: 2026-04-22
+Due Date: 2026-05-22
+
+Treadmill X9 x 2                 AED 9,000.00
+Discount (10%)                   - AED 900.00
+Subtotal (after discount)        AED 8,100.00
+VAT (5%)                         AED 405.00
+Grand Total                      AED 8,505.00

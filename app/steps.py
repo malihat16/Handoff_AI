@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import Contact, Invoice, Notification, Run, Task, utcnow
+from .evidence import build_evidence
 from .llm import CURRENCIES, normalise_vendor
 
 
@@ -69,6 +70,8 @@ def render(template: str, data: dict) -> str:
 
 
 def _condition_hit(cond: dict, data: dict) -> str | None:
+    if cond.get("enabled") is False:      # switched off in the rules editor
+        return None
     if cond.get("always"):
         return "always requires approval"
     field_name = cond.get("field", "")
@@ -82,6 +85,8 @@ def _condition_hit(cond: dict, data: dict) -> str | None:
             return f"{field_name}={value} < {cond['lt']}"
     except (TypeError, ValueError):
         return None
+    if cond.get("nonempty") and isinstance(value, list) and value:
+        return f"{cond.get('because') or field_name}: {', '.join(str(v) for v in value)}"
     if "in" in cond and value in cond["in"]:
         return f"{field_name}={value}"
     if "eq" in cond and value == cond["eq"]:
@@ -90,8 +95,25 @@ def _condition_hit(cond: dict, data: dict) -> str | None:
 
 
 # --------------------------------------------------------------------------- AI steps
+def unsupported_fields(text: str, key: str, result: dict) -> list[dict]:
+    """Values the AI returned that cannot be found in the document (see evidence.py)."""
+    report = build_evidence(text, {key: result})
+    return [f for f in (report or {}).get("fields", []) if f["status"] == "not_found"]
+
+
+def flag_unsupported(text: str, key: str, result: dict) -> list[dict]:
+    """Record on the result which values are not in the document, so approval rules can act on them.
+
+    This runs for every engine, so the safety net does not depend on which model answered. The workflow
+    decides what to do with the list; steps only report the fact."""
+    found = unsupported_fields(text, key, result)
+    result["not_in_document"] = [f["label"] for f in found]
+    return found
+
+
 def classify_email(ctx: Context, params: dict) -> None:
     result = ctx.llm.classify_email(ctx.run.input_text)
+    flag_unsupported(ctx.run.input_text, "classification", result)
     ctx.data["classification"] = result
     note = f" (fallback: {result['fallback_reason']})" if result.get("fallback_reason") else ""
     ctx.log("info", f"Classified as {result['intent']} / {result['priority']} priority via "
@@ -100,27 +122,37 @@ def classify_email(ctx: Context, params: dict) -> None:
 
 def extract_invoice(ctx: Context, params: dict) -> None:
     result = ctx.llm.extract_invoice(ctx.run.input_text)
+    flag_unsupported(ctx.run.input_text, "invoice", result)
     ctx.data["invoice"] = result
     note = f" (fallback: {result['fallback_reason']})" if result.get("fallback_reason") else ""
-    grounding = " - values NOT found in source text" if result.get("grounding_failed") else ""
+    missing = result["not_in_document"]
+    grounding = (f" - not found in the document: {', '.join(missing)}" if missing
+                 else " - values NOT found in source text" if result.get("grounding_failed") else "")
     ctx.log("info", f"Extracted invoice fields via {result['provider']}, "
                     f"confidence {result['confidence']}{note}{grounding}")
 
 
 # --------------------------------------------------------------------------- validation
-def validate_invoice(ctx: Context, params: dict) -> None:
-    inv = ctx.data.get("invoice") or {}
+def invoice_problem(inv: dict) -> str | None:
+    """The checks that need no database: what makes an extracted invoice unusable, or None if it is fine."""
     missing = [k for k in ("vendor", "invoice_number", "total", "currency") if not inv.get(k)]
     if missing:
-        raise ValidationFailed(f"Missing required invoice fields: {', '.join(missing)}")
+        return f"Missing required invoice fields: {', '.join(missing)}"
     if inv["total"] <= 0:
-        raise ValidationFailed(f"Invoice total must be positive (got {inv['total']})")
+        return f"Invoice total must be positive (got {inv['total']})"
     if inv["currency"] not in CURRENCIES:
-        raise ValidationFailed(f"Unsupported currency '{inv['currency']}'")
+        return f"Unsupported currency '{inv['currency']}'"
     if inv.get("subtotal") is not None and inv.get("tax") is not None:
         if abs(inv["subtotal"] + inv["tax"] - inv["total"]) > 0.01:
-            raise ValidationFailed(
-                f"Totals do not add up: {inv['subtotal']} + {inv['tax']} != {inv['total']}")
+            return f"Totals do not add up: {inv['subtotal']} + {inv['tax']} != {inv['total']}"
+    return None
+
+
+def validate_invoice(ctx: Context, params: dict) -> None:
+    inv = ctx.data.get("invoice") or {}
+    problem = invoice_problem(inv)
+    if problem:
+        raise ValidationFailed(problem)
     dup = ctx.db.scalar(
         select(Invoice).where(
             Invoice.vendor_norm == normalise_vendor(inv["vendor"]),

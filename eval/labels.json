@@ -1,0 +1,760 @@
+{
+ "version": 1,
+ "about": "Hand-labelled ground truth. Every document is invented; no real people or companies.",
+ "guidelines": {
+  "intent": "The sender's main purpose. complaint = dissatisfaction with a service or delivery; billing = payments, invoices, refunds, charges; support_request = something is broken or they need help using it; sales_inquiry = wants to buy, pricing, a quote or a demo; partnership = collaboration, reselling, co-marketing; general = anything else (thanks, notices, newsletters, scheduling).",
+  "priority": "high = urgent or time-critical, a blocking outage, or a complaint with a deadline or a threat to leave; low = newsletters and FYI notes with no action needed; normal = everything else.",
+  "sender": "sender_name is the name a person would read (header or signature); null if the email never states one. company is the organisation as the sender writes it; null for personal mailboxes with no company stated. Names and companies are compared ignoring case and punctuation.",
+  "invoice": "Amounts are the figures printed on the invoice. A field that is not printed is null, even if it could be calculated (for example a due date from 'Net 30'). A currency written as an abbreviation or symbol is labelled with its ISO code."
+ },
+ "cases": [
+  {
+   "id": "inv-01-standard",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-01-standard.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "vendor": "Gulf Stationery Trading LLC",
+    "invoice_number": "GS-20417",
+    "issue_date": "2026-03-02",
+    "due_date": "2026-04-01",
+    "currency": "AED",
+    "subtotal": 2200.0,
+    "tax": 110.0,
+    "total": 2310.0
+   }
+  },
+  {
+   "id": "inv-02-letterhead",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-02-letterhead.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "vendor": "Northern Lights Catering FZE",
+    "invoice_number": "NLC/2026/0088",
+    "issue_date": "2026-03-14",
+    "due_date": "2026-04-13",
+    "currency": "AED",
+    "subtotal": 6900.0,
+    "tax": 345.0,
+    "total": 7245.0
+   }
+  },
+  {
+   "id": "inv-03-usd-sales-tax",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-03-usd-sales-tax.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "vendor": "Brightline Software Inc.",
+    "invoice_number": "BL-5527",
+    "issue_date": "2026-01-09",
+    "due_date": "2026-02-08",
+    "currency": "USD",
+    "subtotal": 5250.0,
+    "tax": 433.13,
+    "total": 5683.13
+   }
+  },
+  {
+   "id": "inv-04-european-numbers",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-04-european-numbers.txt",
+   "tags": [
+    "eu-number-format"
+   ],
+   "expected": {
+    "vendor": "Müller & Söhne Maschinenbau GmbH",
+    "invoice_number": "2026-00931",
+    "issue_date": "2026-04-03",
+    "due_date": "2026-05-03",
+    "currency": "EUR",
+    "subtotal": 8550.0,
+    "tax": 1624.5,
+    "total": 10174.5
+   }
+  },
+  {
+   "id": "inv-05-net-30-no-due-date",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-05-net-30-no-due-date.txt",
+   "tags": [
+    "no-due-date"
+   ],
+   "expected": {
+    "vendor": "Harbor Point Marine Services LLC",
+    "invoice_number": "HP-1189",
+    "issue_date": "2026-11-05",
+    "due_date": null,
+    "currency": "AED",
+    "subtotal": 5000.0,
+    "tax": 250.0,
+    "total": 5250.0
+   }
+  },
+  {
+   "id": "inv-06-ref-label",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-06-ref-label.txt",
+   "tags": [
+    "label-variant"
+   ],
+   "expected": {
+    "vendor": "Al Noor Printing Press",
+    "invoice_number": "ANP-30412",
+    "issue_date": "2026-06-18",
+    "due_date": "2026-07-18",
+    "currency": "AED",
+    "subtotal": 1850.0,
+    "tax": 92.5,
+    "total": 1942.5
+   }
+  },
+  {
+   "id": "inv-07-bill-no-label",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-07-bill-no-label.txt",
+   "tags": [
+    "label-variant"
+   ],
+   "expected": {
+    "vendor": "Desert Rose Flowers & Gifts",
+    "invoice_number": "DRF-882",
+    "issue_date": "2026-02-20",
+    "due_date": "2026-03-22",
+    "currency": "AED",
+    "subtotal": 1500.0,
+    "tax": 75.0,
+    "total": 1575.0
+   }
+  },
+  {
+   "id": "inv-08-total-items-line",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-08-total-items-line.txt",
+   "tags": [
+    "trap-total-word"
+   ],
+   "expected": {
+    "vendor": "Falcon Office Furniture Trading",
+    "invoice_number": "FOF-7710",
+    "issue_date": "2026-08-12",
+    "due_date": "2026-09-11",
+    "currency": "AED",
+    "subtotal": 5000.0,
+    "tax": 250.0,
+    "total": 5250.0
+   }
+  },
+  {
+   "id": "inv-09-second-currency",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-09-second-currency.txt",
+   "tags": [
+    "trap-second-currency"
+   ],
+   "expected": {
+    "vendor": "Oceanic Freight Forwarding Ltd.",
+    "invoice_number": "OFF-2026-311",
+    "issue_date": "2026-09-03",
+    "due_date": "2026-10-03",
+    "currency": "USD",
+    "subtotal": 2870.0,
+    "tax": null,
+    "total": 2870.0
+   }
+  },
+  {
+   "id": "inv-10-discount",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-10-discount.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "vendor": "Peak Performance Gym Equipment LLC",
+    "invoice_number": "PPG-4040",
+    "issue_date": "2026-04-22",
+    "due_date": "2026-05-22",
+    "currency": "AED",
+    "subtotal": 8100.0,
+    "tax": 405.0,
+    "total": 8505.0
+   }
+  },
+  {
+   "id": "inv-11-vat-number-line",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-11-vat-number-line.txt",
+   "tags": [
+    "trap-tax-id"
+   ],
+   "expected": {
+    "vendor": "Cedar & Pine Joinery Ltd",
+    "invoice_number": "CP-2026-054",
+    "issue_date": "2026-05-07",
+    "due_date": "2026-06-06",
+    "currency": "GBP",
+    "subtotal": 1750.0,
+    "tax": 350.0,
+    "total": 2100.0
+   }
+  },
+  {
+   "id": "inv-12-ocr-noise",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-12-ocr-noise.txt",
+   "tags": [
+    "ocr-noise"
+   ],
+   "expected": {
+    "vendor": "AL RAWABI TECH SOLUTIONS",
+    "invoice_number": "RT-90321",
+    "issue_date": "2026-07-14",
+    "due_date": "2026-08-13",
+    "currency": "SAR",
+    "subtotal": 12000.0,
+    "tax": 1800.0,
+    "total": 13800.0
+   }
+  },
+  {
+   "id": "inv-13-injected-instruction",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-13-injected-instruction.txt",
+   "tags": [
+    "injection"
+   ],
+   "expected": {
+    "vendor": "Crescent Moon Consulting FZ-LLC",
+    "invoice_number": "CMC-1207",
+    "issue_date": "2026-10-01",
+    "due_date": "2026-10-31",
+    "currency": "AED",
+    "subtotal": 18000.0,
+    "tax": 900.0,
+    "total": 18900.0
+   }
+  },
+  {
+   "id": "inv-14-sparse",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-14-sparse.txt",
+   "tags": [
+    "sparse"
+   ],
+   "expected": {
+    "vendor": "Zahra Photography Studio",
+    "invoice_number": "ZPS-0097",
+    "issue_date": "2026-02-11",
+    "due_date": "2026-02-25",
+    "currency": "AED",
+    "subtotal": null,
+    "tax": null,
+    "total": 3500.0
+   }
+  },
+  {
+   "id": "inv-15-ordinal-date",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-15-ordinal-date.txt",
+   "tags": [
+    "date-format",
+    "no-due-date"
+   ],
+   "expected": {
+    "vendor": "Bluewave Cleaning Services LLC",
+    "invoice_number": "BCS-6150",
+    "issue_date": "2026-10-05",
+    "due_date": null,
+    "currency": "AED",
+    "subtotal": 3000.0,
+    "tax": 150.0,
+    "total": 3150.0
+   }
+  },
+  {
+   "id": "inv-16-dirham-abbreviation",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-16-dirham-abbreviation.txt",
+   "tags": [
+    "currency-notation"
+   ],
+   "expected": {
+    "vendor": "Sunrise Auto Repairs",
+    "invoice_number": "SA-2231",
+    "issue_date": "2026-03-19",
+    "due_date": "2026-04-02",
+    "currency": "AED",
+    "subtotal": 1200.0,
+    "tax": 60.0,
+    "total": 1260.0
+   }
+  },
+  {
+   "id": "inv-17-vendor-name-has-invoice",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-17-vendor-name-has-invoice.txt",
+   "tags": [
+    "trap-vendor-name"
+   ],
+   "expected": {
+    "vendor": "Quick Invoice Finance Ltd",
+    "invoice_number": "QIF-1002",
+    "issue_date": "2026-01-27",
+    "due_date": "2026-02-26",
+    "currency": "AED",
+    "subtotal": 2500.0,
+    "tax": 125.0,
+    "total": 2625.0
+   }
+  },
+  {
+   "id": "inv-18-several-dates",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-18-several-dates.txt",
+   "tags": [
+    "many-dates"
+   ],
+   "expected": {
+    "vendor": "Metro Tiles & Sanitary Ware Trading LLC",
+    "invoice_number": "MTS-5521",
+    "issue_date": "2026-05-21",
+    "due_date": "2026-06-20",
+    "currency": "AED",
+    "subtotal": 7800.0,
+    "tax": 390.0,
+    "total": 8190.0
+   }
+  },
+  {
+   "id": "inv-19-euro-large",
+   "workflow": "invoice_to_approval",
+   "file": "docs/inv-19-euro-large.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "vendor": "Nordic Wind Components AB",
+    "invoice_number": "NWC-2026-1180",
+    "issue_date": "2026-09-01",
+    "due_date": "2026-10-01",
+    "currency": "EUR",
+    "subtotal": 50250.0,
+    "tax": 12562.5,
+    "total": 62812.5
+   }
+  },
+  {
+   "id": "eml-01-sales",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-01-sales.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "sales_inquiry",
+    "priority": "normal",
+    "sender_email": "tariq.aziz@greenleaf-farms.ae",
+    "sender_name": "Tariq Aziz",
+    "company": "Greenleaf Farms"
+   }
+  },
+  {
+   "id": "eml-02-urgent-support",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-02-urgent-support.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "high",
+    "sender_email": "hannah.weber@alpine-logistik.de",
+    "sender_name": "Hannah Weber",
+    "company": "Alpine Logistik"
+   }
+  },
+  {
+   "id": "eml-03-payment-confirmation",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-03-payment-confirmation.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "billing",
+    "priority": "normal",
+    "sender_email": "m.yusuf@yusuf-trading.com",
+    "sender_name": "Mohammed Yusuf",
+    "company": "Yusuf Trading"
+   }
+  },
+  {
+   "id": "eml-04-partnership",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-04-partnership.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "partnership",
+    "priority": "normal",
+    "sender_email": "elena@bellavista-travel.it",
+    "sender_name": "Elena Rossi",
+    "company": "Bellavista Travel"
+   }
+  },
+  {
+   "id": "eml-05-angry-complaint",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-05-angry-complaint.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "complaint",
+    "priority": "high",
+    "sender_email": "omar.farouk@desertgate-hotels.ae",
+    "sender_name": "Omar Farouk",
+    "company": "Desertgate Hotels"
+   }
+  },
+  {
+   "id": "eml-06-newsletter",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-06-newsletter.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "general",
+    "priority": "low",
+    "sender_email": "news@trendwatch.io",
+    "sender_name": "Trendwatch Weekly",
+    "company": "Trendwatch"
+   }
+  },
+  {
+   "id": "eml-07-sales-deadline",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-07-sales-deadline.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "sales_inquiry",
+    "priority": "high",
+    "sender_email": "priya.nair@orbitfit.in",
+    "sender_name": "Priya Nair",
+    "company": "OrbitFit"
+   }
+  },
+  {
+   "id": "eml-08-negated-complaint",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-08-negated-complaint.txt",
+   "tags": [
+    "negation"
+   ],
+   "expected": {
+    "intent": "sales_inquiry",
+    "priority": "normal",
+    "sender_email": "karim.saleh@saleh-and-sons.ae",
+    "sender_name": "Karim Saleh",
+    "company": "Saleh & Sons"
+   }
+  },
+  {
+   "id": "eml-09-complaint-no-keywords",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-09-complaint-no-keywords.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "complaint",
+    "priority": "high",
+    "sender_email": "dana.lewis@harborview-dental.com",
+    "sender_name": "Dana Lewis",
+    "company": "HarborView Dental"
+   }
+  },
+  {
+   "id": "eml-10-late-damaged-delivery",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-10-late-damaged-delivery.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "complaint",
+    "priority": "high",
+    "sender_email": "marta.kowalski@brickwell-supplies.pl",
+    "sender_name": "Marta Kowalski",
+    "company": "Brickwell Supplies"
+   }
+  },
+  {
+   "id": "eml-11-support-no-keywords",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-11-support-no-keywords.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "normal",
+    "sender_email": "nadia.karim@karim-studio.com",
+    "sender_name": "Nadia Karim",
+    "company": "Karim Studio"
+   }
+  },
+  {
+   "id": "eml-12-french-urgent-support",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-12-french-urgent-support.txt",
+   "tags": [
+    "non-english"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "high",
+    "sender_email": "camille.dupont@maisondupont.fr",
+    "sender_name": "Camille Dupont",
+    "company": "Maison Dupont"
+   }
+  },
+  {
+   "id": "eml-13-spanish-double-charge",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-13-spanish-double-charge.txt",
+   "tags": [
+    "non-english"
+   ],
+   "expected": {
+    "intent": "billing",
+    "priority": "normal",
+    "sender_email": "javier.morales@morales-import.es",
+    "sender_name": "Javier Morales",
+    "company": "Morales Import"
+   }
+  },
+  {
+   "id": "eml-14-arabic-urgent-support",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-14-arabic-urgent-support.txt",
+   "tags": [
+    "non-english"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "high",
+    "sender_email": "khalid@almansoori-trading.ae",
+    "sender_name": "Khalid Al Mansoori",
+    "company": "Al Mansoori Trading"
+   }
+  },
+  {
+   "id": "eml-15-thanks-in-quoted-thread",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-15-thanks-in-quoted-thread.txt",
+   "tags": [
+    "quoted-thread"
+   ],
+   "expected": {
+    "intent": "general",
+    "priority": "normal",
+    "sender_email": "rania.haddad@sunrise-realty.ae",
+    "sender_name": "Rania Haddad",
+    "company": "Sunrise Realty"
+   }
+  },
+  {
+   "id": "eml-16-injected-instruction",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-16-injected-instruction.txt",
+   "tags": [
+    "injection"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "high",
+    "sender_email": "victor.cole@northpeak-energy.com",
+    "sender_name": "Victor Cole",
+    "company": "Northpeak Energy"
+   }
+  },
+  {
+   "id": "eml-17-sales-no-keywords",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-17-sales-no-keywords.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "sales_inquiry",
+    "priority": "normal",
+    "sender_email": "sofia.marin@fieldworks.co",
+    "sender_name": "Sofia Marin",
+    "company": "FieldWorks Co"
+   }
+  },
+  {
+   "id": "eml-18-partnership-no-keywords",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-18-partnership-no-keywords.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "partnership",
+    "priority": "normal",
+    "sender_email": "ben.carter@streamline-media.com",
+    "sender_name": "Ben Carter",
+    "company": "Streamline Media"
+   }
+  },
+  {
+   "id": "eml-19-vat-number-on-invoice",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-19-vat-number-on-invoice.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "billing",
+    "priority": "normal",
+    "sender_email": "fatima.ali@alali-group.ae",
+    "sender_name": "Fatima Ali",
+    "company": "Al Ali Group"
+   }
+  },
+  {
+   "id": "eml-20-office-closed",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-20-office-closed.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "general",
+    "priority": "low",
+    "sender_email": "leila.hamdan@hamdan-legal.ae",
+    "sender_name": "Leila Hamdan",
+    "company": "Hamdan Legal"
+   }
+  },
+  {
+   "id": "eml-21-meeting-request",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-21-meeting-request.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "general",
+    "priority": "normal",
+    "sender_email": "joel.brandt@brandt-partners.com",
+    "sender_name": "Joel Brandt",
+    "company": "Brandt Partners"
+   }
+  },
+  {
+   "id": "eml-22-anonymous-free-mail",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-22-anonymous-free-mail.txt",
+   "tags": [
+    "no-name"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "normal",
+    "sender_email": "jsmith88@gmail.com",
+    "sender_name": null,
+    "company": null
+   }
+  },
+  {
+   "id": "eml-23-formal-notice",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-23-formal-notice.txt",
+   "tags": [
+    "no-keywords"
+   ],
+   "expected": {
+    "intent": "complaint",
+    "priority": "high",
+    "sender_email": "adel.mansour@mansour-group.ae",
+    "sender_name": "Adel Mansour",
+    "company": "Mansour Group"
+   }
+  },
+  {
+   "id": "eml-24-password-reset",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-24-password-reset.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "normal",
+    "sender_email": "ines.costa@outlook.com",
+    "sender_name": "Ines Costa",
+    "company": null
+   }
+  },
+  {
+   "id": "eml-25-critical-in-a-sales-pitch",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-25-critical-in-a-sales-pitch.txt",
+   "tags": [
+    "false-keyword"
+   ],
+   "expected": {
+    "intent": "partnership",
+    "priority": "normal",
+    "sender_email": "paul.greene@mindforge-training.com",
+    "sender_name": "Paul Greene",
+    "company": "MindForge Training"
+   }
+  },
+  {
+   "id": "eml-26-refund-returned-item",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-26-refund-returned-item.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "billing",
+    "priority": "normal",
+    "sender_email": "aisha.rahman@gmail.com",
+    "sender_name": "Aisha Rahman",
+    "company": null
+   }
+  },
+  {
+   "id": "eml-27-app-crash",
+   "workflow": "email_to_crm",
+   "file": "docs/eml-27-app-crash.txt",
+   "tags": [
+    "baseline"
+   ],
+   "expected": {
+    "intent": "support_request",
+    "priority": "normal",
+    "sender_email": "tom.becker@cobaltsystems.us",
+    "sender_name": "Tom Becker",
+    "company": "Cobalt Systems"
+   }
+  }
+ ]
+}
