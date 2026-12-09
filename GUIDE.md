@@ -74,7 +74,7 @@ Scanned invoices are read with OCR. Locally, install Tesseract once: `brew insta
 
 Open any run or approval. Next to the original text is a list of what the AI found. Click a value (or tab to it) and the matching text lights up on the left.
 Each value is labelled "In the document", "Backed by wording", "AI judgement", "Not in the document" or "Not found". "Not in the document" means the AI
-returned something that is not in the text, so check it before approving.
+returned something that is not in the text, so check it before approving. Handoff holds such an invoice for approval on its own, whatever the total, and the reason says which values; you can switch this rule off in Settings.
 
 ## 4f. Measure the AI
 

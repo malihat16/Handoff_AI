@@ -17,7 +17,7 @@ Two complete workflows ship out of the box, defined in [`workflows.json`](workfl
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.asgi:app --reload        # open http://localhost:8000
-pytest                               # 159 tests
+pytest                               # 175 tests
 ```
 
 Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals
@@ -60,9 +60,10 @@ heuristic engine is used, so the project always runs offline and tests are repro
 - **Human in the loop.** Approval conditions are declarative (`gt`, `lt`, `in`, `eq`). Pending invoices are saved
   *before* approval so duplicates are blocked even while waiting; rejecting frees the invoice number again.
 - **Defence against LLM mistakes.** The model never supplies identifiers it could invent: sender e-mail is parsed
-  deterministically. Invoice numbers and totals returned by the model must literally appear in the source
-  document (a "grounding check"), otherwise confidence is capped at 0.3 and the invoice is routed to a human even if
-  it is small. Prompts treat documents as untrusted data (prompt-injection aware), and any API/parse error
+  deterministically. Every invoice value any engine returns (vendor, number, dates, amounts) is checked against the
+  source document, and one that cannot be found sends the invoice to a human even if it is small and the model was
+  confident; that is a declarative approval rule, so it appears in Settings and names the values in the approver's
+  reason. The Claude path also caps its confidence at 0.3 when the number or total is not grounded. Prompts treat documents as untrusted data (prompt-injection aware), and any API/parse error
   falls back to the heuristic engine and is recorded in the run log.
 - **Measured, not assumed.** A labelled set and a harness score every engine and replay its answers through the real approval
   rules, which is how the "silent errors" above were found (see Measuring the AI). Per-value evidence shows reviewers where each value came from.
@@ -127,7 +128,8 @@ the document, scrolled into view. Each value gets one of five labels, always an 
 | **Not in the document** | the AI returned it but it cannot be found: a possible invention |
 | Not found | the AI returned nothing for this field |
 
-It also checks that an invoice's subtotal and tax add up to its total. The check is deterministic (`app/evidence.py`) and looks only at the text and
+It also checks that an invoice's subtotal and tax add up to its total. A value that is **not in the document** also sends the invoice to a person, whatever the
+confidence or the total, for every engine (a rule in Settings, under Approval rules). The check is deterministic (`app/evidence.py`) and looks only at the text and
 the extracted data, so it applies equally to the rules engine and to Claude. It understands both `1,234.50` and `1.234,50`, many date
 formats including "5th October 2026", accented names, and it refuses to find a name inside an email address.
 
@@ -150,11 +152,14 @@ so read the numbers as a comparison and a map of weak spots.
 Measured on the built-in rules engine (Claude has not been scored in this repository yet; do that with your own key):
 
 - It gets all 18 straightforward documents right and 5 of the 28 hard ones.
-- **13 of its 23 wrong answers were silent errors.** Intent is right on 14 of 27 emails, and 12 wrong emails were processed with nobody looking.
+- **12 of its 23 wrong answers were silent errors.** Intent is right on 14 of 27 emails, and 12 wrong emails were processed with nobody looking.
   Support requests with no keyword from its list were filed as "General": it found 3 of 8.
-- A European-format invoice for 10,174.50 was read as 50.00, and because 0 + 50 = 50 it passed the arithmetic check and went straight through.
+- A European-format invoice for 10,174.50 was read as 50.00, and because 0 + 50 = 50 it passed the arithmetic check. The first run of this evaluation found it going straight
+  through; it is now sent to a person, because 50.00 is not in the document.
 - Its confidence barely separates right from wrong on invoices (0.98 when right, 0.84 when wrong).
-- Only 3 of 40 wrong values were not in the document at all, so the evidence check can flag a minority of mistakes; the rest were real text read wrongly.
+- Only 3 of 40 wrong values were not in the document at all, so that check can stop only a minority of mistakes. On this set it stopped one answer and sent no correct
+  one to a person by mistake (a perfect engine would trip it on 1 of 46 documents, an OCR-damaged date). The remaining 12 silent errors are email intents, which are
+  judgements with nothing to look up in the document; a better engine or a stricter rule for "General" is the way to catch those.
 
 ## Hosting a public demo
 
@@ -207,8 +212,10 @@ lower the number; if the second response shows `1.2.3.4`, raise it.
 - **OCR is English-only and works best on clear scans.** Add language packs (`tesseract-ocr-ara` for Arabic invoices) and a language setting to extend it.
 - **The evaluation set is small and written by one person.** 46 documents move a percentage by two points a case, and the labels reflect one
   judgement. It is a map of weak spots and a way to compare engines, not a forecast for real mail. Growing it with real (anonymised) documents is the next step.
-- **Evidence does not yet change routing.** A value that is not in the document is flagged for the reviewer, but only the Claude path turns that into an
-  approval (by capping confidence). Doing the same for the rules engine would catch the invented-value cases the evaluation finds.
+- **Checking against the document only catches invented values.** An invoice with a value that is not in its text goes to a person, for every engine. A wrong
+  *judgement* (an angry email filed as "General") has no value to look up, so it still depends on the confidence score, which barely separates right from wrong here.
+- **That check can be wrong in the cautious direction.** A correct value repaired from badly scanned text cannot be found literally, so it is sent for review. The cost is one
+  extra look; the rule can be switched off in Settings.
 - **The public demo shares one workspace.** Every visitor sees everyone else's runs until the next wipe, which is why it warns
   against uploading real documents. Per-visitor workspaces would be the proper fix.
 - **Mailbox intake is polling, not push.** It is simple and works everywhere; Gmail API push or a webhook would react faster. It has been tested against a fake IMAP server, so try it with your own account before demoing it.
@@ -224,7 +231,8 @@ lower the number; if the second response shows `1.2.3.4`, raise it.
 - Integrated the Claude API with deterministic parsing of identifiers, source-grounding checks on extracted values and
   graceful fallback, so hallucinated invoice data is routed to a human instead of being auto-approved.
 - Shipped a management dashboard (success rate, failures, estimated hours saved), automatic daily reports, an
-  n8n-compatible webhook, API-key auth, and an automated test suite (159 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
+  n8n-compatible webhook, API-key auth, and an automated test suite (175 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
 - Built an evaluation harness: 46 hand-labelled documents written to break extraction, per-field accuracy, a confusion matrix, and a replay of every answer through the
-  real approval rules that separates mistakes a person would see from "silent errors". It showed that the baseline rules engine let 13 of its 23 mistakes through unseen.
+  real approval rules that separates mistakes a person would see from "silent errors". It showed that the baseline rules engine let 13 of its 23 mistakes through unseen, and
+  led to a check that sends any value not found in the document to a person.
 - Added per-value evidence to the review screen: each extracted value is linked to the text that supports it, and values the model could not have read are flagged.

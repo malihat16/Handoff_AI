@@ -255,7 +255,7 @@ function RuleCard({ rules, topics }: { rules: WorkflowRules; topics: string[] })
                     ))}
                   </div>
                 )}
-                {c.kind === 'other' && <div className="muted">This rule is fixed.</div>}
+                {c.kind === 'other' && <div className="rule__input"><span className="muted">{c.hint ?? 'This rule is fixed.'}</span></div>}
                 {err && d.enabled !== undefined && <div className="rule__err" role="alert">{err}</div>}
               </div>
             </div>

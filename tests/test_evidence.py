@@ -144,6 +144,16 @@ def test_totals_that_do_not_add_up_are_called_out():
     assert good["checks"][0]["ok"] is True and good["checks"][0]["name"] == "Totals add up"
 
 
+def test_arithmetic_on_amounts_that_are_not_in_the_document_is_not_a_reassurance():
+    """0 + 50 = 50 adds up, but those numbers were never in the invoice (a misread 10.174,50)."""
+    ev = evidence(INVOICE, vendor="Skyline Cloud Hosting FZ-LLC", subtotal=0.0, tax=50.0, total=50.0)
+    (check,) = ev["checks"]
+    assert check["ok"] is False and check["name"] == "Totals not checked"
+    assert "Subtotal, Tax and Total are not in the document" in check["note"]
+    one = evidence(INVOICE, vendor="Skyline Cloud Hosting FZ-LLC", subtotal=12000.0, tax=600.0, total=12345.0)
+    assert one["checks"][0]["name"] == "Totals not checked" and "Total is not in the document" in one["checks"][0]["note"]
+
+
 def test_no_arithmetic_check_when_a_figure_is_missing():
     ev = evidence(INVOICE, vendor="Skyline Cloud Hosting FZ-LLC", subtotal=None, tax=600.0, total=12600.0)
     assert ev["checks"] == []

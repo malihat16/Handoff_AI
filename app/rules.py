@@ -21,6 +21,7 @@ FIELD_LABELS = {
     "invoice.confidence": "AI confidence on the invoice",
     "classification.intent": "Email topic",
     "classification.confidence": "AI confidence on the email",
+    "invoice.not_in_document": "A value the AI read is not in the document",
 }
 MAX_MINUTES = 600
 MAX_AMOUNT = 1_000_000_000
@@ -55,8 +56,10 @@ def describe(name: str, wf: dict, defaults: dict, override: RuleOverride | None)
             item: dict[str, Any] = {
                 "index": i, "kind": kind, "field": field, "enabled": cond.get("enabled", True) is not False,
                 "label": {"above": f"{label} is above", "below": f"{label} is below",
-                          "one_of": f"{label} is one of"}.get(kind, f"{label} matches a fixed rule"),
+                          "one_of": f"{label} is one of"}.get(kind, label if "nonempty" in cond else f"{label} matches a fixed rule"),
             }
+            if "nonempty" in cond:
+                item["hint"] = "Sends the invoice to a person when a value cannot be found in the original text."
             if kind in ("above", "below"):
                 item["value"] = cond["gt" if kind == "above" else "lt"]
                 if _is_confidence(field):
@@ -129,8 +132,15 @@ def apply_override(wf: dict, data: dict) -> None:
     wf["minutes_saved"] = data["minutes_saved"]
     step = _approval_step(wf)
     if step is not None:
-        step.setdefault("params", {})["reason"] = data["reason"]
-        step["params"]["conditions"] = data["conditions"]
+        params = step.setdefault("params", {})
+        shipped = params.get("conditions", [])
+        saved = copy.deepcopy(data["conditions"])
+        # Edits saved before a rule existed must not switch that rule off: rules cannot be deleted in the
+        # editor, so a default whose field is absent from the saved list is a newer rule, and it applies.
+        have = {c.get("field") for c in saved}
+        saved += [copy.deepcopy(c) for c in shipped if c.get("field") not in have]
+        params["reason"] = data["reason"]
+        params["conditions"] = saved
 
 
 def restore_defaults(wf: dict, default_wf: dict) -> None:

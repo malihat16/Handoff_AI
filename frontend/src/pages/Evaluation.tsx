@@ -130,7 +130,7 @@ function Headline({ engine }: { engine: EvalEngine }) {
       <div className="kpi">
         <div className="kpi__label">Invented values</div>
         <div className="kpi__value num">{ev.not_in_document} of {ev.wrong_values}</div>
-        <div className="kpi__sub">Wrong values not in the document. The evidence view flags these; {ev.read_wrongly} others were real text read wrongly</div>
+        <div className="kpi__sub">Wrong values not in the document. Handoff sends these to a person. {ev.read_wrongly} others were real text read wrongly, which no document check can see</div>
       </div>
     </section>
   );

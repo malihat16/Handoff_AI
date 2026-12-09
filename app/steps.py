@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import Contact, Invoice, Notification, Run, Task, utcnow
+from .evidence import build_evidence
 from .llm import CURRENCIES, normalise_vendor
 
 
@@ -84,6 +85,8 @@ def _condition_hit(cond: dict, data: dict) -> str | None:
             return f"{field_name}={value} < {cond['lt']}"
     except (TypeError, ValueError):
         return None
+    if cond.get("nonempty") and isinstance(value, list) and value:
+        return f"{cond.get('because') or field_name}: {', '.join(str(v) for v in value)}"
     if "in" in cond and value in cond["in"]:
         return f"{field_name}={value}"
     if "eq" in cond and value == cond["eq"]:
@@ -92,8 +95,25 @@ def _condition_hit(cond: dict, data: dict) -> str | None:
 
 
 # --------------------------------------------------------------------------- AI steps
+def unsupported_fields(text: str, key: str, result: dict) -> list[dict]:
+    """Values the AI returned that cannot be found in the document (see evidence.py)."""
+    report = build_evidence(text, {key: result})
+    return [f for f in (report or {}).get("fields", []) if f["status"] == "not_found"]
+
+
+def flag_unsupported(text: str, key: str, result: dict) -> list[dict]:
+    """Record on the result which values are not in the document, so approval rules can act on them.
+
+    This runs for every engine, so the safety net does not depend on which model answered. The workflow
+    decides what to do with the list; steps only report the fact."""
+    found = unsupported_fields(text, key, result)
+    result["not_in_document"] = [f["label"] for f in found]
+    return found
+
+
 def classify_email(ctx: Context, params: dict) -> None:
     result = ctx.llm.classify_email(ctx.run.input_text)
+    flag_unsupported(ctx.run.input_text, "classification", result)
     ctx.data["classification"] = result
     note = f" (fallback: {result['fallback_reason']})" if result.get("fallback_reason") else ""
     ctx.log("info", f"Classified as {result['intent']} / {result['priority']} priority via "
@@ -102,9 +122,12 @@ def classify_email(ctx: Context, params: dict) -> None:
 
 def extract_invoice(ctx: Context, params: dict) -> None:
     result = ctx.llm.extract_invoice(ctx.run.input_text)
+    flag_unsupported(ctx.run.input_text, "invoice", result)
     ctx.data["invoice"] = result
     note = f" (fallback: {result['fallback_reason']})" if result.get("fallback_reason") else ""
-    grounding = " - values NOT found in source text" if result.get("grounding_failed") else ""
+    missing = result["not_in_document"]
+    grounding = (f" - not found in the document: {', '.join(missing)}" if missing
+                 else " - values NOT found in source text" if result.get("grounding_failed") else "")
     ctx.log("info", f"Extracted invoice fields via {result['provider']}, "
                     f"confidence {result['confidence']}{note}{grounding}")
 

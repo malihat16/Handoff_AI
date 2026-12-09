@@ -148,6 +148,13 @@ def _derived(key: str, label: str, value: Any, spans: list[tuple[int, int]], why
     return _field(key, label, value, "inferred", note=why)
 
 
+def _are(labels: list[str]) -> str:
+    """'Total is' / 'Subtotal, Tax and Total are'"""
+    if len(labels) == 1:
+        return f"{labels[0]} is"
+    return f"{', '.join(labels[:-1])} and {labels[-1]} are"
+
+
 def _invoice(text: str, inv: dict) -> tuple[list[dict], list[dict]]:
     fields = []
     for key, label in INVOICE_FIELDS:
@@ -172,7 +179,12 @@ def _invoice(text: str, inv: dict) -> tuple[list[dict], list[dict]]:
             fields.append(_located(key, label, value, spans))
     checks = []
     sub, tax, total = inv.get("subtotal"), inv.get("tax"), inv.get("total")
-    if sub is not None and tax is not None and total is not None:
+    invented = [f["label"] for f in fields if f["key"] in ("subtotal", "tax", "total") and f["status"] == "not_found"]
+    if invented and sub is not None and tax is not None and total is not None:
+        # 0 + 50 = 50 is true arithmetic on numbers the AI made up; a tick there would be false reassurance.
+        checks.append({"name": "Totals not checked", "ok": False,
+                       "note": f"{_are(invented)} not in the document, so adding the amounts up proves nothing"})
+    elif sub is not None and tax is not None and total is not None:
         ok = abs(sub + tax - total) <= 0.01
         checks.append({"name": "Totals add up" if ok else "Totals don't add up", "ok": ok,
                        "note": f"{sub:,.2f} + {tax:,.2f} = {sub + tax:,.2f}" + ("" if ok else f", but the total is {total:,.2f}")})

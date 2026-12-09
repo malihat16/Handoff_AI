@@ -34,7 +34,8 @@ when the documents change.
   conditions from `workflows.json`). A wrong answer is then either *stopped by a check*, *sent to a person*, or it *went straight
   through*. The last kind is a **silent error**: nobody looked at it.
 - **Evidence.** Every wrong value is run through the evidence check (`app/evidence.py`). It flags values that are not in the document at
-  all; it cannot flag real text that was read wrongly. The page shows both counts.
+  all; it cannot flag real text that was read wrongly. The app sends an invoice with such a value to a person, so the replay counts it as
+  sent to a person, not as a silent error. The page shows both counts.
 - **Confidence.** Right answers are compared with wrong ones by the confidence the engine reported.
 
 ## What the tags mean

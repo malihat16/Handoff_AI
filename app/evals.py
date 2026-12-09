@@ -18,9 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .evidence import build_evidence
 from .llm import INTENTS, PRIORITIES, HeuristicLLM
-from .steps import _condition_hit, invoice_problem
+from .steps import _condition_hit, flag_unsupported, invoice_problem
 
 ROOT = Path(__file__).resolve().parent.parent
 EVAL_DIR = ROOT / "eval"
@@ -105,12 +104,11 @@ def run_case(llm: Any, case: dict, workflows: dict) -> dict[str, Any]:
 
     fields = {key: same(kind, expected.get(key), (output or {}).get(key)) for key, _, kind in FIELDS[wf]}
     key_ok = all(fields[k] for k in KEY_FIELDS[wf])
-    outcome, reason = routing(wf, workflows, output)
 
-    flagged: list[str] = []          # wrong values that are not even in the document
+    flagged: list[str] = []          # values that are not even in the document (the app sends these to a person)
     if output is not None:
-        evidence = build_evidence(case["text"], {OUTPUT_KEY[wf]: output})
-        flagged = [f["key"] for f in (evidence or {}).get("fields", []) if f["status"] == "not_found"]
+        flagged = [f["key"] for f in flag_unsupported(case["text"], OUTPUT_KEY[wf], output)]
+    outcome, reason = routing(wf, workflows, output)
     return {
         "id": case["id"], "workflow": wf, "tags": case["tags"], "expected": expected,
         "output": None if output is None else {k: output.get(k) for k, _, _ in FIELDS[wf]},
