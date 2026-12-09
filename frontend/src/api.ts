@@ -1,5 +1,5 @@
 import type {
-  DailyReport, Health, MailboxPoll, MailboxStatus, RecordKind, RulesEdit, RulesResponse, Run, RunDetail, RunResult,
+  DailyReport, EvalReport, Health, MailboxPoll, MailboxStatus, RecordKind, RulesEdit, RulesResponse, Run, RunDetail, RunResult,
   SeedResult, Stats, WorkflowInfo, WorkflowRules,
 } from './types';
 
@@ -88,6 +88,7 @@ export const api = {
   health: () => fetch('/api/health').then((r) => r.json() as Promise<Health>),
   workflows: () => request<WorkflowInfo[]>('/workflows'),
   stats: () => request<Stats>('/stats'),
+  evaluation: () => request<EvalReport>('/eval'),
   runs: (query: RunQuery = {}) => request<Run[]>('/runs' + qs({ limit: 50, ...query })),
   run: (id: number) => request<RunDetail>(`/runs/${id}`),
   approve: (id: number, approver: string, comment: string) =>

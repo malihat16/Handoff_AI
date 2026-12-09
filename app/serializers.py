@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .db import Run
+from .evidence import build_evidence
 
 
 def iso(dt: datetime | None) -> str | None:
@@ -79,6 +80,7 @@ def run_to_dict(run: Run, detail: bool = False, steps: list[str] | None = None) 
     if detail:
         out["input_text"] = run.input_text
         out["data"] = (run.state or {}).get("data", {})
+        out["evidence"] = build_evidence(run.input_text, out["data"])
         out["next_step"] = (run.state or {}).get("next_step", 0)
         out["logs"] = [
             {"ts": iso(log.ts), "level": log.level, "step": log.step, "message": log.message}

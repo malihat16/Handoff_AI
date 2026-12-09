@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { api } from '../api';
 import { Icon } from '../components/Icon';
 import {
-  DecisionBar, ExtractedPanel, ReasonBanner, ResolvedBanner, RunHead, SourcePanel,
+  DecisionBar, ReasonBanner, ResolvedBanner, RunHead, RunPanes,
 } from '../components/RunParts';
 import { fmtRelative, workflowLabel } from '../format';
 import { navigate, usePoll, type Route } from '../hooks';
@@ -90,10 +90,7 @@ export default function Approvals({ route }: { route: Route }) {
             ) : (
               <ResolvedBanner run={run} nextId={nextId} />
             )}
-            <div className="panes">
-              <SourcePanel text={run.input_text} />
-              <ExtractedPanel run={run} />
-            </div>
+            <RunPanes run={run} />
             {run.status === 'awaiting_approval' && (
               <DecisionBar run={run} onResolved={() => undefined} />
             )}

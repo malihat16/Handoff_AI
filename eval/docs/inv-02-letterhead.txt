@@ -1,0 +1,17 @@
+Northern Lights Catering FZE
+Warehouse 14, Al Quoz, Dubai
+TRN: 100345678900003
+
+INVOICE
+Invoice Number: NLC/2026/0088
+Date: 14 March 2026
+Due: 13 April 2026
+
+Bill To: Meridian Events LLC
+
+Staff catering - 3 days        AED 6,000.00
+Equipment hire                 AED 900.00
+
+Subtotal                       AED 6,900.00
+VAT 5%                         AED 345.00
+Total                          AED 7,245.00

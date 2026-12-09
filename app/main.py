@@ -19,6 +19,7 @@ from .db import Contact, Database, Invoice, Notification, RuleOverride, Run, Tas
 from .demo import BudgetedLLM, LLMBudget, RateLimiter, client_ip, reset_demo, reset_loop
 from .engine import Engine, EngineError
 from .ingest import MAX_BYTES, extract_text
+from . import evals as evals_mod
 from . import rules as rules_mod
 from .llm import HeuristicLLM, build_llm
 from .mailbox import Mailbox, MailSettings
@@ -245,6 +246,19 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
              "minutes_saved": wf.get("minutes_saved", 0), "steps": [s["step"] for s in wf["steps"]]}
             for name, wf in wf_config.items()
         ]
+
+    eval_cache: dict = {}
+
+    @api.get("/eval")
+    def evaluation():
+        """How accurate each engine is on the labelled documents (see app/evals.py). Read-only: scoring Claude
+        spends API credit, so that is done from the command line and the saved result is shown here."""
+        try:
+            out = evals_mod.report(default_config, cache=eval_cache)
+        except (OSError, ValueError) as exc:        # the labelled documents are missing or unreadable in this build
+            raise HTTPException(status_code=503, detail="The evaluation documents are not available in this build.") from exc
+        out["claude_configured"] = bool(settings.anthropic_api_key)
+        return out
 
     @api.get("/mailbox")
     def mailbox_status():

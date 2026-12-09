@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY samples ./samples
+COPY eval ./eval
 COPY workflows.json .
 
 # run as an unprivileged user; /data holds the SQLite file when no Postgres is configured

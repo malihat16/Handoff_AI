@@ -1,0 +1,15 @@
+Metro Tiles & Sanitary Ware Trading LLC
+INVOICE
+Invoice No: MTS-5521
+PO Number: PO-77310
+PO Date: 2026-05-02
+Delivery Date: 2026-05-20
+Invoice Date: 2026-05-21
+Due Date: 2026-06-20
+
+Porcelain tiles 60x60 (120 sqm)    AED 7,200.00
+Adhesive (30 bags)                   AED 600.00
+
+Subtotal: AED 7,800.00
+VAT (5%): AED 390.00
+Total: AED 8,190.00

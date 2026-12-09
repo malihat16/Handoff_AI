@@ -1,0 +1,12 @@
+AL RAWABI TECH SOLUTIONS
+INV0ICE
+
+Invoice N0: RT-90321
+Invoice Date: 2026-07-14
+Due Date: 2O26-08-13
+
+IT support contract (Q3)   SAR 12,000.00
+
+Subtota1: SAR 12,000.00
+VAT (15%): SAR 1,800.00
+Tota1: SAR 13,800.00

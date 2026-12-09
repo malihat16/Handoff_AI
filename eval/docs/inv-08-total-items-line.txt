@@ -1,0 +1,14 @@
+Falcon Office Furniture Trading
+INVOICE
+
+Invoice No: FOF-7710
+Invoice Date: 2026-08-12
+Due Date: 2026-09-11
+
+Desk (adjustable)   x 4   AED 2,000.00
+Chair (ergonomic)   x 6   AED 3,000.00
+
+Subtotal: AED 5,000.00
+VAT (5%): AED 250.00
+Total: AED 5,250.00
+Total items: 10

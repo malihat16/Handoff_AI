@@ -1,0 +1,11 @@
+SUPPLIER: Desert Rose Flowers & Gifts
+Bill No. DRF-882
+Bill Date: 20 Feb 2026
+Payment Due: 22 Mar 2026
+
+Bouquets (12)                AED 1,440.00
+Delivery                       AED 60.00
+
+Net amount: AED 1,500.00
+VAT @5%: AED 75.00
+Amount payable: AED 1,575.00

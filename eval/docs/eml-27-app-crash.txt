@@ -1,0 +1,10 @@
+From: Tom Becker <tom.becker@cobaltsystems.us>
+Subject: App crashes on photo upload
+Date: Thu, 19 Nov 2026 14:25:00 -0500
+
+Hi,
+
+The mobile app crashes whenever I try to upload a photo to a ticket. It started after the last update.
+
+Tom Becker
+Company: Cobalt Systems

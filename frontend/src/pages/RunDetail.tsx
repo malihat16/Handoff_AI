@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '../api';
 import { Icon } from '../components/Icon';
 import {
-  DecisionBar, DuplicateBanner, ExtractedPanel, FailureBanner, LogPanel, ReasonBanner, ResolvedBanner, RunHead, SourcePanel,
+  DecisionBar, DuplicateBanner, FailureBanner, LogPanel, ReasonBanner, ResolvedBanner, RunHead, RunPanes,
 } from '../components/RunParts';
 import { useRefresh, usePoll, useToast } from '../hooks';
 
@@ -45,10 +45,7 @@ export default function RunDetail({ id }: { id: number }) {
           {run.blocked && <DuplicateBanner run={run} />}
           {run.status === 'awaiting_approval' && <ReasonBanner run={run} />}
           {(run.status === 'completed' && run.approved_by) || run.status === 'rejected' ? <ResolvedBanner run={run} nextId={null} /> : null}
-          <div className="panes">
-            <SourcePanel text={run.input_text} />
-            <ExtractedPanel run={run} />
-          </div>
+          <RunPanes run={run} />
           {run.status === 'awaiting_approval' && <DecisionBar run={run} onResolved={() => bump()} />}
           <LogPanel logs={run.logs} />
         </>

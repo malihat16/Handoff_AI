@@ -1,4 +1,4 @@
-# Keep the build context small: only app/, samples/, workflows.json and requirements.txt are copied in.
+# Keep the build context small: only app/, samples/, eval/, workflows.json and requirements.txt are copied in.
 .git
 .github
 .venv

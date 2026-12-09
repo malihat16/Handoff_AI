@@ -17,7 +17,7 @@ Two complete workflows ship out of the box, defined in [`workflows.json`](workfl
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.asgi:app --reload        # open http://localhost:8000
-pytest                               # 80 tests
+pytest                               # 159 tests
 ```
 
 Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals
@@ -64,6 +64,8 @@ heuristic engine is used, so the project always runs offline and tests are repro
   document (a "grounding check"), otherwise confidence is capped at 0.3 and the invoice is routed to a human even if
   it is small. Prompts treat documents as untrusted data (prompt-injection aware), and any API/parse error
   falls back to the heuristic engine and is recorded in the run log.
+- **Measured, not assumed.** A labelled set and a harness score every engine and replay its answers through the real approval
+  rules, which is how the "silent errors" above were found (see Measuring the AI). Per-value evidence shows reviewers where each value came from.
 - **Security basics.** Optional `API_KEY` (constant-time compare), upload size/type limits, non-root container,
   dashboard is React, which escapes all e-mail content by default (no raw HTML injection anywhere).
 
@@ -111,6 +113,48 @@ runs immediately, and **Reset to defaults** removes them. API: `GET /api/rules`,
 A PDF with no text layer is rendered with `pypdfium2` and read with Tesseract (`pytesseract`). The Docker image installs `tesseract-ocr`;
 locally install it with `brew install tesseract` or `sudo apt install tesseract-ocr`. `python scripts/make_scanned_pdf.py` regenerates the
 scan-style sample in `samples/pdf/`.
+
+## Evidence: where each value came from
+
+On every run, each extracted value is shown with where it came from in the original text. Pick a value and its source lights up in
+the document, scrolled into view. Each value gets one of five labels, always an icon and a word, never colour alone:
+
+| Label | Meaning |
+|---|---|
+| In the document | the value appears in the text, and the spans say where |
+| Backed by wording | a judgement (intent, priority) supported by words that appear in the email |
+| AI judgement | a judgement with no telltale wording, or a value worked out rather than written |
+| **Not in the document** | the AI returned it but it cannot be found: a possible invention |
+| Not found | the AI returned nothing for this field |
+
+It also checks that an invoice's subtotal and tax add up to its total. The check is deterministic (`app/evidence.py`) and looks only at the text and
+the extracted data, so it applies equally to the rules engine and to Claude. It understands both `1,234.50` and `1.234,50`, many date
+formats including "5th October 2026", accented names, and it refuses to find a name inside an email address.
+
+## Measuring the AI
+
+The **AI evaluation** page answers two questions with data: how often is the AI right, and when it is wrong, does anyone find out?
+It scores an engine on 46 hand-labelled documents (see [`eval/README.md`](eval/README.md)) and replays every answer through the app's real
+validation and approval rules, so each mistake is classed as *stopped by a check*, *sent to a person*, or *went straight through*, which is
+a **silent error**. It also shows accuracy per field, an intent confusion matrix, whether the confidence score separates right from wrong,
+and accuracy for each kind of trouble the documents were written to cause.
+
+```bash
+python -m app.evals                                              # the rules engine, no key needed
+ANTHROPIC_API_KEY=your-key python -m app.evals --engine anthropic --save    # Claude; the page then shows both side by side
+```
+
+Scoring Claude is a command, not a button, so that visitors to a public demo can never spend API credit. The set is deliberately hard,
+so read the numbers as a comparison and a map of weak spots.
+
+Measured on the built-in rules engine (Claude has not been scored in this repository yet; do that with your own key):
+
+- It gets all 18 straightforward documents right and 5 of the 28 hard ones.
+- **13 of its 23 wrong answers were silent errors.** Intent is right on 14 of 27 emails, and 12 wrong emails were processed with nobody looking.
+  Support requests with no keyword from its list were filed as "General": it found 3 of 8.
+- A European-format invoice for 10,174.50 was read as 50.00, and because 0 + 50 = 50 it passed the arithmetic check and went straight through.
+- Its confidence barely separates right from wrong on invoices (0.98 when right, 0.84 when wrong).
+- Only 3 of 40 wrong values were not in the document at all, so the evidence check can flag a minority of mistakes; the rest were real text read wrongly.
 
 ## Hosting a public demo
 
@@ -161,6 +205,10 @@ lower the number; if the second response shows `1.2.3.4`, raise it.
 - **Runs execute inside the request.** Fine for a demo; production would push runs onto a queue (Celery/RQ) with workers.
 - **"Hours saved" is an estimate** from `minutes_saved` in `workflows.json`; it's configuration, not measurement.
 - **OCR is English-only and works best on clear scans.** Add language packs (`tesseract-ocr-ara` for Arabic invoices) and a language setting to extend it.
+- **The evaluation set is small and written by one person.** 46 documents move a percentage by two points a case, and the labels reflect one
+  judgement. It is a map of weak spots and a way to compare engines, not a forecast for real mail. Growing it with real (anonymised) documents is the next step.
+- **Evidence does not yet change routing.** A value that is not in the document is flagged for the reviewer, but only the Claude path turns that into an
+  approval (by capping confidence). Doing the same for the rules engine would catch the invented-value cases the evaluation finds.
 - **The public demo shares one workspace.** Every visitor sees everyone else's runs until the next wipe, which is why it warns
   against uploading real documents. Per-visitor workspaces would be the proper fix.
 - **Mailbox intake is polling, not push.** It is simple and works everywhere; Gmail API push or a webhook would react faster. It has been tested against a fake IMAP server, so try it with your own account before demoing it.
@@ -176,4 +224,7 @@ lower the number; if the second response shows `1.2.3.4`, raise it.
 - Integrated the Claude API with deterministic parsing of identifiers, source-grounding checks on extracted values and
   graceful fallback, so hallucinated invoice data is routed to a human instead of being auto-approved.
 - Shipped a management dashboard (success rate, failures, estimated hours saved), automatic daily reports, an
-  n8n-compatible webhook, API-key auth, and an automated test suite (80 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
+  n8n-compatible webhook, API-key auth, and an automated test suite (159 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
+- Built an evaluation harness: 46 hand-labelled documents written to break extraction, per-field accuracy, a confusion matrix, and a replay of every answer through the
+  real approval rules that separates mistakes a person would see from "silent errors". It showed that the baseline rules engine let 13 of its 23 mistakes through unseen.
+- Added per-value evidence to the review screen: each extracted value is linked to the text that supports it, and values the model could not have read are flagged.

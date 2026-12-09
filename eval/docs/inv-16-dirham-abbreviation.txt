@@ -1,0 +1,11 @@
+Sunrise Auto Repairs
+Invoice No: SA-2231
+Date: 2026-03-19
+Due Date: 2026-04-02
+
+Brake pads replacement (front)     Dhs 900.00
+Oil change and filters             Dhs 300.00
+
+Subtotal: Dhs 1,200.00
+VAT (5%): Dhs 60.00
+Total: Dhs 1,260.00

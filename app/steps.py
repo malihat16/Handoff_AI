@@ -110,19 +110,26 @@ def extract_invoice(ctx: Context, params: dict) -> None:
 
 
 # --------------------------------------------------------------------------- validation
-def validate_invoice(ctx: Context, params: dict) -> None:
-    inv = ctx.data.get("invoice") or {}
+def invoice_problem(inv: dict) -> str | None:
+    """The checks that need no database: what makes an extracted invoice unusable, or None if it is fine."""
     missing = [k for k in ("vendor", "invoice_number", "total", "currency") if not inv.get(k)]
     if missing:
-        raise ValidationFailed(f"Missing required invoice fields: {', '.join(missing)}")
+        return f"Missing required invoice fields: {', '.join(missing)}"
     if inv["total"] <= 0:
-        raise ValidationFailed(f"Invoice total must be positive (got {inv['total']})")
+        return f"Invoice total must be positive (got {inv['total']})"
     if inv["currency"] not in CURRENCIES:
-        raise ValidationFailed(f"Unsupported currency '{inv['currency']}'")
+        return f"Unsupported currency '{inv['currency']}'"
     if inv.get("subtotal") is not None and inv.get("tax") is not None:
         if abs(inv["subtotal"] + inv["tax"] - inv["total"]) > 0.01:
-            raise ValidationFailed(
-                f"Totals do not add up: {inv['subtotal']} + {inv['tax']} != {inv['total']}")
+            return f"Totals do not add up: {inv['subtotal']} + {inv['tax']} != {inv['total']}"
+    return None
+
+
+def validate_invoice(ctx: Context, params: dict) -> None:
+    inv = ctx.data.get("invoice") or {}
+    problem = invoice_problem(inv)
+    if problem:
+        raise ValidationFailed(problem)
     dup = ctx.db.scalar(
         select(Invoice).where(
             Invoice.vendor_norm == normalise_vendor(inv["vendor"]),

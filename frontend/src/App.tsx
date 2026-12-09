@@ -10,6 +10,7 @@ import {
   type ThemeChoice,
 } from './hooks';
 import Approvals from './pages/Approvals';
+import Evaluation from './pages/Evaluation';
 import Help from './pages/Help';
 import Overview from './pages/Overview';
 import Records from './pages/Records';
@@ -24,12 +25,13 @@ const NAV: { key: string; href: string; label: string; icon: IconName }[] = [
   { key: 'runs', href: '#/runs', label: 'Runs', icon: 'route' },
   { key: 'records', href: '#/records', label: 'Records', icon: 'database' },
   { key: 'reports', href: '#/reports', label: 'Daily report', icon: 'report' },
+  { key: 'evaluation', href: '#/evaluation', label: 'AI evaluation', icon: 'sparkle' },
   { key: 'settings', href: '#/settings', label: 'Settings', icon: 'sliders' },
   { key: 'help', href: '#/help', label: 'Help', icon: 'info' },
 ];
 
 const TITLES: Record<string, string> = {
-  '': 'Overview', approvals: 'Approvals', runs: 'Runs', records: 'Records', reports: 'Daily report', settings: 'Settings', help: 'Help and support',
+  '': 'Overview', approvals: 'Approvals', runs: 'Runs', records: 'Records', reports: 'Daily report', evaluation: 'AI evaluation', settings: 'Settings', help: 'Help and support',
 };
 
 const THEMES: { value: ThemeChoice; icon: IconName; label: string }[] = [
@@ -155,6 +157,7 @@ function ShellInner({ route, theme, setTheme, newRun, setNewRun, keyOpen, setKey
     case 'runs': page = route.path[1] && Number.isFinite(Number(route.path[1])) ? <RunDetail id={Number(route.path[1])} /> : <Runs route={route} />; break;
     case 'records': page = <Records route={route} />; break;
     case 'reports': page = <Reports />; break;
+    case 'evaluation': page = <Evaluation />; break;
     case 'settings': page = <Settings />; break;
     case 'help': page = <Help />; break;
     default:

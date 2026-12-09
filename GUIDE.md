@@ -70,6 +70,24 @@ Open **Settings**, change a threshold (for example invoices above 5,000 instead 
 
 Scanned invoices are read with OCR. Locally, install Tesseract once: `brew install tesseract` (Mac) or `sudo apt install tesseract-ocr` (Linux). On Windows install it from https://github.com/UB-Mannheim/tesseract/wiki and add it to PATH. Docker and Render already include it. Try `samples/pdf/palm_logistics_scanned.pdf`.
 
+## 4e. See where the AI got each value
+
+Open any run or approval. Next to the original text is a list of what the AI found. Click a value (or tab to it) and the matching text lights up on the left.
+Each value is labelled "In the document", "Backed by wording", "AI judgement", "Not in the document" or "Not found". "Not in the document" means the AI
+returned something that is not in the text, so check it before approving.
+
+## 4f. Measure the AI
+
+Click **AI evaluation** in the sidebar. It scores the engine on 46 documents whose correct answers were written by hand, and shows how often it was right,
+what happened to its mistakes (stopped by a check, sent to a person, or went straight through unseen), and which kinds of document it struggles with.
+To add Claude to the page (you need an API key, and it makes 46 small API calls):
+
+```
+ANTHROPIC_API_KEY=your-key python -m app.evals --engine anthropic --save
+```
+
+Then reload the page; the rules engine and Claude appear side by side. Do this before you demo Claude live, so you know what it does on these documents.
+
 ## 5. Run with Docker (optional)
 
 ```

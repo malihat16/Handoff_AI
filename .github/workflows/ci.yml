@@ -59,5 +59,6 @@ jobs:
           for i in $(seq 1 30); do curl -fsS localhost:8000/api/health && break; sleep 2; done
           curl -fsS localhost:8000/api/health | grep -q '"enabled":true'
           curl -fsS localhost:8000/api/stats | grep -q '"awaiting_approval":2'
+          curl -fsS localhost:8000/api/eval | grep -q '"engine":"heuristic"'
       - if: failure()
         run: docker logs handoff

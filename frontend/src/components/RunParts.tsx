@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, getApproverName, setApproverName } from '../api';
 import {
   confidenceTone, fmtClock, fmtDateTime, fmtMoney, fmtRelative, humanize, parseReason, providerLabel,
   stepLabel, workflowLabel,
 } from '../format';
+import { EVIDENCE_STATUS, joinLabels, segments, summarize } from '../evidence';
 import { useRefresh, useToast } from '../hooks';
-import type { Classification, InvoiceData, LogEntry, Run, RunDetail } from '../types';
+import type { Classification, Evidence, EvidenceField, InvoiceData, LogEntry, Run, RunDetail } from '../types';
 import { Icon } from './Icon';
 import { Meter } from './Meter';
 import { RouteLine } from './Route';
@@ -103,18 +104,6 @@ export function FailureBanner({ run, onRetry, busy }: { run: Run; onRetry: () =>
 }
 
 // ---------------------------------------------------------------- source and extracted data
-export function SourcePanel({ text }: { text: string }) {
-  return (
-    <section className="panel" style={{ overflow: 'hidden' }}>
-      <div className="panel__head" style={{ paddingBottom: 12 }}>
-        <h3 className="panel__title">Original</h3>
-        <span className="panel__sub">Exactly as received</span>
-      </div>
-      <pre className="doc" tabIndex={0} aria-label="Original document text">{text}</pre>
-    </section>
-  );
-}
-
 type Field = [label: string, value: string | null | undefined];
 
 function emailFields(c: Classification): Field[] {
@@ -140,13 +129,146 @@ function invoiceFields(i: InvoiceData): Field[] {
   ];
 }
 
-export function ExtractedPanel({ run }: { run: RunDetail }) {
+/** The value as a person reads it: money with its currency, labels in words. */
+function displayValue(run: RunDetail, f: EvidenceField): string | null {
+  if (f.value == null) return null;
+  const inv = run.data.invoice;
+  if (inv && (f.key === 'subtotal' || f.key === 'tax' || f.key === 'total')) {
+    const n = inv[f.key];
+    return n == null ? null : fmtMoney(n, inv.currency);
+  }
+  if (!inv && (f.key === 'intent' || f.key === 'priority')) return humanize(f.value);
+  return f.value;
+}
+
+/** The document and the extracted values side by side, linked: pick a value to see where it came from. */
+export function RunPanes({ run }: { run: RunDetail }) {
+  const [pinned, setPinned] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  useEffect(() => { setPinned(null); setHover(null); }, [run.id]);
+  const active = hover ?? pinned;
+  return (
+    <div className="panes">
+      <SourcePanel text={run.input_text} evidence={run.evidence ?? null} activeKey={active} />
+      <ExtractedPanel
+        run={run}
+        activeKey={active}
+        pinnedKey={pinned}
+        onHover={setHover}
+        onPin={(key) => setPinned((cur) => (cur === key ? null : key))}
+      />
+    </div>
+  );
+}
+
+export function SourcePanel({ text, evidence, activeKey }: { text: string; evidence?: Evidence | null; activeKey?: string | null }) {
+  const doc = useRef<HTMLPreElement>(null);
+  const fields = evidence?.fields ?? [];
+  const pieces = segments(text, fields);
+  const current = fields.find((f) => f.key === activeKey) ?? null;
+
+  // Bring the highlighted text into view inside the document box (never scroll the page itself).
+  useEffect(() => {
+    const box = doc.current;
+    const mark = box?.querySelector<HTMLElement>('mark.is-active');
+    if (!box || !mark) return;
+    const top = mark.offsetTop;
+    const bottom = top + mark.offsetHeight;
+    if (top < box.scrollTop + 8 || bottom > box.scrollTop + box.clientHeight - 8) {
+      box.scrollTop = Math.max(0, top - box.clientHeight / 3);
+    }
+  }, [activeKey, text]);
+
+  return (
+    <section className="panel" style={{ overflow: 'hidden' }}>
+      <div className="panel__head" style={{ paddingBottom: 12 }}>
+        <h3 className="panel__title">Original</h3>
+        <span className="panel__sub">{evidence ? 'Pick a value to see where it came from' : 'Exactly as received'}</span>
+      </div>
+      <pre className="doc" ref={doc} tabIndex={0} aria-label="Original document text">
+        {pieces.map((piece, i) => {
+          if (!piece.keys.length) return piece.text;
+          const on = activeKey != null && piece.keys.includes(activeKey);
+          return <mark key={i} className={on ? 'is-active' : undefined}>{piece.text}</mark>;
+        })}
+      </pre>
+      {current && (
+        <div className="doc__note" role="status">
+          {current.spans.length ? (
+            <><Icon name="search" size={14} />{current.spans.length === 1 ? 'Found here' : `Found in ${current.spans.length} places`}: {current.label}</>
+          ) : (
+            <><Icon name="alert" size={14} />Nothing in the document matches {current.label.toLowerCase()}</>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function EvidenceStrip({ evidence }: { evidence: Evidence }) {
+  const s = summarize(evidence);
+  if (!s.present) return null;
+  return (
+    <div className="ev-sum">
+      <div>
+        <strong className="num">{s.traced} of {s.present}</strong> values trace back to the document
+        {s.judged > 0 && <span className="muted">, {s.judged} judged by the AI</span>}
+      </div>
+      {evidence.checks.map((c) => (
+        <span key={c.name} className={`chip chip--${c.ok ? 'good' : 'bad'}`} title={c.note}>
+          <Icon name={c.ok ? 'check' : 'x'} />
+          {c.name}
+        </span>
+      ))}
+      {evidence.checks.filter((c) => !c.ok).map((c) => (
+        <div key={`${c.name}-note`} className="ev-sum__note">{c.note}</div>
+      ))}
+    </div>
+  );
+}
+
+function EvidenceRow({ f, display, active, pinned, onHover, onPin }: {
+  f: EvidenceField; display: string | null; active: boolean; pinned: boolean;
+  onHover: (key: string | null) => void; onPin: (key: string) => void;
+}) {
+  const st = EVIDENCE_STATUS[f.status];
+  const showNote = f.note && (active || f.status === 'not_found');
+  return (
+    <li>
+      <button
+        type="button"
+        className={`ev__row${active ? ' is-active' : ''}`}
+        aria-pressed={pinned}
+        onClick={() => onPin(f.key)}
+        onMouseEnter={() => onHover(f.key)}
+        onMouseLeave={() => onHover(null)}
+        onFocus={() => onHover(f.key)}
+        onBlur={() => onHover(null)}
+      >
+        <span className="ev__label">{f.label}</span>
+        <span className={`ev__value${display ? '' : ' muted'}`}>
+          {display || 'Not found'}
+          {showNote && <span className="ev__note">{f.note}</span>}
+        </span>
+        <span className={`chip chip--${st.tone} ev__chip`}><Icon name={st.icon} />{st.label}</span>
+      </button>
+    </li>
+  );
+}
+
+export function ExtractedPanel({ run, activeKey = null, pinnedKey = null, onHover, onPin }: {
+  run: RunDetail; activeKey?: string | null; pinnedKey?: string | null;
+  onHover?: (key: string | null) => void; onPin?: (key: string) => void;
+}) {
   const data = run.data.invoice ?? run.data.classification;
+  const evidence = run.evidence ?? null;
   const fields = run.data.invoice
     ? invoiceFields(run.data.invoice)
     : run.data.classification
       ? emailFields(run.data.classification)
       : [];
+  const suspect = evidence ? summarize(evidence).suspect : [];
+  const groundingFailed = !!data && 'grounding_failed' in data && !!data.grounding_failed;
   return (
     <section className="panel" style={{ overflow: 'hidden' }}>
       <div className="panel__head" style={{ paddingBottom: 12 }}>
@@ -159,12 +281,29 @@ export function ExtractedPanel({ run }: { run: RunDetail }) {
         </div>
       ) : (
         <>
-          <dl className="fields">
-            {fields.flatMap(([label, value]) => [
-              <dt key={`${label}-t`}>{label}</dt>,
-              <dd key={`${label}-d`} className={value ? undefined : 'muted'}>{value || 'Not found'}</dd>,
-            ])}
-          </dl>
+          {evidence && <EvidenceStrip evidence={evidence} />}
+          {evidence ? (
+            <ul className="ev">
+              {evidence.fields.map((f) => (
+                <EvidenceRow
+                  key={f.key}
+                  f={f}
+                  display={displayValue(run, f)}
+                  active={activeKey === f.key}
+                  pinned={pinnedKey === f.key}
+                  onHover={onHover ?? (() => undefined)}
+                  onPin={onPin ?? (() => undefined)}
+                />
+              ))}
+            </ul>
+          ) : (
+            <dl className="fields">
+              {fields.flatMap(([label, value]) => [
+                <dt key={`${label}-t`}>{label}</dt>,
+                <dd key={`${label}-d`} className={value ? undefined : 'muted'}>{value || 'Not found'}</dd>,
+              ])}
+            </dl>
+          )}
           <div className="confidence">
             <div className="confidence__row">
               <span className="muted">Confidence</span>
@@ -172,13 +311,15 @@ export function ExtractedPanel({ run }: { run: RunDetail }) {
             </div>
             <Meter value={data.confidence} tone={confidenceTone(data.confidence)} label="AI confidence" />
           </div>
-          {'grounding_failed' in data && data.grounding_failed && (
+          {(suspect.length > 0 || groundingFailed) && (
             <div style={{ padding: '0 18px 16px' }}>
               <div className="callout callout--warn">
                 <Icon name="alert" size={18} />
                 <div>
                   <strong>Check these values</strong>
-                  Some of them could not be found in the original, so the AI may have guessed. Compare them with the document before approving.
+                  {suspect.length > 0
+                    ? `${joinLabels(suspect.map((f) => f.label))} could not be found in the original, so the AI may have guessed. Compare with the document before approving.`
+                    : 'Some of them could not be found in the original, so the AI may have guessed. Compare them with the document before approving.'}
                 </div>
               </div>
             </div>
