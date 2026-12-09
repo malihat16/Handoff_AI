@@ -119,11 +119,19 @@ export interface WorkflowInfo {
   steps: string[];
 }
 
+export interface DemoInfo {
+  enabled: boolean;
+  reset_hours: number;
+  max_input_chars: number | null;
+  ai_calls_left: number | null;
+}
+
 export interface Health {
   status: string;
   llm: string;
   auth_required: boolean;
   workflows: string[];
+  demo?: DemoInfo;
 }
 
 export interface DailyReport {

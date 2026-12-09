@@ -70,12 +70,21 @@ Open **Settings**, change a threshold (for example invoices above 5,000 instead 
 
 Scanned invoices are read with OCR. Locally, install Tesseract once: `brew install tesseract` (Mac) or `sudo apt install tesseract-ocr` (Linux). On Windows install it from https://github.com/UB-Mannheim/tesseract/wiki and add it to PATH. Docker and Render already include it. Try `samples/pdf/palm_logistics_scanned.pdf`.
 
-## 5. Run with Docker (optional, untested by me)
+## 5. Run with Docker (optional)
 
 ```
 docker compose up --build
 ```
-Open http://localhost:8000. If it fails, copy the error output and ask for a fix.
+Open http://localhost:8000. This starts the app together with a Postgres database.
+
+The app image on its own (the one Render builds) has been built and run with a custom `PORT`: it starts, loads the sample data in demo mode,
+runs as a non-root user and reads scanned PDFs with OCR. The Postgres setup in `docker-compose.yml` has not been run end to end, so if it fails,
+copy the error output and ask for a fix. To try just the image with a throwaway SQLite file:
+
+```
+docker build -t handoff .
+docker run --rm -p 8000:8000 -e DEMO_MODE=true handoff
+```
 
 ## 6. Run the tests
 
@@ -119,14 +128,22 @@ Create an empty repo on github.com, then run the `git remote add origin ...` and
 - Runs are resumable, steps retry with backoff, and a duplicate invoice cannot be saved twice.
 - It works without any AI key, and Claude outputs are checked against the source text.
 
-## Deploy on Render
+## Deploy a public demo on Render
 
 1. Push the project to GitHub (section 8).
 2. Sign up at https://render.com with your GitHub account.
 3. Click **New**, then **Blueprint**, and choose your handoff repo. Render reads `render.yaml`.
 4. When asked for `ANTHROPIC_API_KEY`, paste your key, or leave it blank to use the built-in rules engine.
+   If you paste one, also set a monthly spend limit on that key in the Anthropic console.
 5. Click **Apply**. The first build takes a few minutes.
-6. Open the `https://handoff-xxxx.onrender.com` link Render gives you, then click **Load demo data**.
-7. Put that link in your README and CV.
+6. Open the `https://handoff-xxxx.onrender.com` link Render gives you. The sample runs are already loaded.
+7. Check the proxy setting (see "Hosting a public demo" in the README): run the two `curl .../api/whoami` commands and
+   confirm `client_ip` is your own address both times.
+8. Put the link in your README and CV.
 
-Notes: the free web service sleeps after inactivity, so the first visit can take about 30 seconds. Render's free Postgres database is time-limited, so check Render's current free-tier terms and re-create it if it expires.
+Notes:
+- The demo is switched on by `DEMO_MODE=true` in `render.yaml`: rate limits, a daily cap on AI calls, input caps, no mailbox and a
+  wipe-and-reload every 12 hours. All of it is explained in the README.
+- It uses a throwaway SQLite file instead of Postgres, so nothing expires. Free web services sleep after 15 minutes without
+  traffic, so the first visit can take up to a minute, and each wake-up starts from a fresh set of sample runs.
+- Visitors share one workspace. Do not use this setup for real data: remove `DEMO_MODE`, add a Postgres database and set `DATABASE_URL`.

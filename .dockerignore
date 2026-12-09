@@ -1,0 +1,16 @@
+# Keep the build context small: only app/, samples/, workflows.json and requirements.txt are copied in.
+.git
+.github
+.venv
+.venv*
+.env
+.env.*
+.pytest_cache
+**/__pycache__
+**/*.pyc
+**/.DS_Store
+handoff.db
+frontend
+tests
+scripts
+*.md

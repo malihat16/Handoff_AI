@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { api, errorMessage } from '../api';
 import { workflowLabel } from '../format';
-import { useRefresh, useToast } from '../hooks';
+import { useDemo, useRefresh, useToast } from '../hooks';
 import type { Run, WorkflowInfo } from '../types';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -22,6 +22,7 @@ function resultToast(run: Run, duplicate: boolean) {
 
 export function NewRunDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const toast = useToast();
+  const demo = useDemo();
   const { bump } = useRefresh();
   const [workflows, setWorkflows] = useState<WorkflowInfo[]>([]);
   const [workflow, setWorkflow] = useState('');
@@ -154,6 +155,17 @@ export function NewRunDialog({ open, onClose }: { open: boolean; onClose: () => 
               placeholder={'From: Jo Lee <jo@example.com>\nSubject: Quote for 20 users\n\nHi, could you send pricing for…'}
             />
           </label>
+        )}
+
+        {demo?.enabled && (
+          <div className="callout callout--info">
+            <Icon name="info" size={18} />
+            <div>
+              <strong>This is a shared public demo</strong>
+              Please don’t upload real or confidential documents. Other visitors can see everything here, and it is wiped every {demo.reset_hours} hours.
+              {demo.max_input_chars ? ` Up to ${demo.max_input_chars.toLocaleString()} characters per run.` : ''}
+            </div>
+          </div>
         )}
 
         {error && (

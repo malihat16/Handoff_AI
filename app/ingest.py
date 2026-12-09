@@ -16,9 +16,9 @@ OCR_SCALE = 3.0           # 3x of 72 dpi = 216 dpi, a good size for tesseract
 TEXT_EXTENSIONS = (".txt", ".eml", ".md", ".csv", ".json", ".log")
 
 
-def extract_text(filename: str, data: bytes) -> str:
-    if len(data) > MAX_BYTES:
-        raise EngineError("File too large (limit 5 MB)", 413)
+def extract_text(filename: str, data: bytes, max_bytes: int = MAX_BYTES) -> str:
+    if len(data) > max_bytes:
+        raise EngineError(f"File too large (limit {max_bytes / 1_048_576:g} MB)", 413)
     name = (filename or "").lower()
     if name.endswith(".pdf"):
         from pypdf import PdfReader

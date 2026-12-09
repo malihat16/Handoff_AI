@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, errorMessage, getApproverName } from '../api';
 import { Icon } from '../components/Icon';
 import { fmtRelative, humanize, workflowLabel } from '../format';
-import { useRefresh, usePoll, useToast } from '../hooks';
+import { useDemo, useRefresh, usePoll, useToast } from '../hooks';
 import type { MailboxStatus, RuleCondition, WorkflowRules } from '../types';
 
 // ---------------------------------------------------------------- mailbox
 function Mailbox() {
   const toast = useToast();
+  const demo = useDemo();
   const { bump } = useRefresh();
   const box = usePoll(() => api.mailbox(), [], 10000);
   const [busy, setBusy] = useState(false);
@@ -49,6 +50,11 @@ function Mailbox() {
       <div className="panel__body">
         {!s ? (
           <p className="muted">{box.error ?? 'Loading…'}</p>
+        ) : !s.configured && demo?.enabled ? (
+          <p className="muted">
+            Mailbox intake is switched off in the public demo, because other visitors would be able to read the mail.
+            Run Handoff yourself to connect a real inbox.
+          </p>
         ) : !s.configured ? (
           <div className="setup">
             <p>Not connected yet. Add your mailbox to the <code>.env</code> file (or your host’s environment settings) and restart:</p>
@@ -284,6 +290,7 @@ function RuleCard({ rules, topics }: { rules: WorkflowRules; topics: string[] })
 }
 
 export default function Settings() {
+  const demo = useDemo();
   const rules = usePoll(() => api.rules(), [], 30000);
   return (
     <div className="settings">
@@ -292,7 +299,10 @@ export default function Settings() {
         <div>
           <h2 className="help__h" style={{ marginBottom: 4 }}>Approval rules</h2>
           <p className="muted" style={{ maxWidth: '64ch' }}>
-            Decide what Handoff may finish on its own and what it must hand to a person. Changes are saved on the server and survive restarts.
+            Decide what Handoff may finish on its own and what it must hand to a person.{' '}
+            {demo?.enabled
+              ? `In this public demo the rules are shared with other visitors, and they go back to the defaults every ${demo.reset_hours} hours.`
+              : 'Changes are saved on the server and survive restarts.'}
           </p>
         </div>
         {!rules.data ? (

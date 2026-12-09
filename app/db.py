@@ -135,6 +135,15 @@ class RuleOverride(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class UsageCounter(Base):
+    """AI calls made per UTC day, so a hosted demo can enforce a spending cap that survives restarts."""
+
+    __tablename__ = "usage_counters"
+
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    llm_calls: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class Database:
     def __init__(self, url: str):
         kwargs: dict = {"pool_pre_ping": True}

@@ -107,6 +107,17 @@ def test_stats_and_daily_report(client):
     assert "email" in channels
 
 
+def test_total_runs_counts_blocked_duplicates(client):
+    submit(client, "invoice_to_approval", sample("invoices", "02_cloud_hosting.txt"))
+    submit(client, "invoice_to_approval", sample("invoices", "03_cloud_hosting_resent.txt"))  # blocked duplicate
+
+    stats = client.get("/api/stats").json()
+    t = stats["totals"]
+    assert (t["blocked"], t["failed"]) == (1, 0)                    # a blocked duplicate is not a failure...
+    assert t["runs"] == 2                                           # ...but it is a run
+    assert t["runs"] == stats["by_workflow"]["invoice_to_approval"]["runs"] == stats["last_7_days"][-1]["runs"]
+
+
 def test_demo_seed_is_idempotent(client):
     first = client.post("/api/demo/seed").json()
     assert first["submitted"] == 10 and first["new"] == 10

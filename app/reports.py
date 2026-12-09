@@ -57,7 +57,7 @@ def compute_stats(db: Session, workflows: dict) -> dict:
 
     return {
         "totals": {
-            "runs": sum(totals.values()),
+            "runs": sum(totals.values()) + blocked_total,   # blocked duplicates left "failed" above, but they are runs
             "completed": totals["completed"],
             "failed": totals["failed"],
             "blocked": blocked_total,

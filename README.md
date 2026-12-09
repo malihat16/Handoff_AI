@@ -17,7 +17,7 @@ Two complete workflows ship out of the box, defined in [`workflows.json`](workfl
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.asgi:app --reload        # open http://localhost:8000
-pytest                               # 56 tests
+pytest                               # 80 tests
 ```
 
 Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals
@@ -112,6 +112,41 @@ A PDF with no text layer is rendered with `pypdfium2` and read with Tesseract (`
 locally install it with `brew install tesseract` or `sudo apt install tesseract-ocr`. `python scripts/make_scanned_pdf.py` regenerates the
 scan-style sample in `samples/pdf/`.
 
+## Hosting a public demo
+
+Setting `DEMO_MODE=true` makes it safe to put Handoff on a public URL, where strangers can press every button
+and the AI key behind it costs real money. One switch turns on:
+
+| Protection | Default in demo mode | Override |
+|---|---|---|
+| **Daily AI budget.** Paid Claude calls per UTC day, counted in the database so a restart does not refill it. When it is spent, runs keep working on the built-in rules engine and the run log says why. | 50 | `LLM_DAILY_CALL_CAP` (0 = unlimited) |
+| **Rate limits** on every write request, per visitor. Reads stay open. | 15 per minute, 120 per hour | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_HOUR` |
+| **Input caps.** Pasted text and uploaded files. | 20,000 characters, 1 MB | `MAX_INPUT_CHARS`, `MAX_UPLOAD_BYTES` |
+| **Scheduled wipe.** The shared workspace is deleted and the sample runs are loaded again, so uploads never live long. The AI budget is *not* reset. | every 12 hours | `DEMO_RESET_HOURS` (0 = never) |
+| **Sample data on startup.** The first visitor lands on a populated dashboard. It is always processed by the free rules engine, so a cold start never spends AI budget. | on | `DEMO_AUTOSEED` |
+| **No mailbox.** IMAP is switched off, because visitors could read the mail. | always | |
+| Security headers (`nosniff`, `X-Frame-Options: DENY`, referrer and permissions policies) | always on, demo or not | |
+
+The dashboard shows a dismissible notice and warns in the upload dialog not to submit real documents.
+On Render, `render.yaml` sets all of this up: push the repo, choose **New, Blueprint**, and optionally paste an
+`ANTHROPIC_API_KEY`. It uses a throwaway SQLite file, so there is no database to expire.
+
+**Set a spend limit in the Anthropic console too.** The daily budget bounds the number of calls, and each call
+reads at most 20,000 characters, but a limit on the account is the real backstop.
+
+**Check the proxy setting after deploying.** Behind a host's proxies, the visitor's address is read from
+`X-Forwarded-For`, counting `TRUSTED_PROXY_HOPS` entries from the right (anything further left is supplied by the
+client and can be forged, so it is ignored). Render puts Cloudflare and its own load balancer in front of the app,
+so `render.yaml` sets 2, but verify it on your own deployment:
+
+```bash
+curl https://YOUR-APP.onrender.com/api/whoami
+curl -H 'X-Forwarded-For: 1.2.3.4' https://YOUR-APP.onrender.com/api/whoami
+```
+
+`client_ip` must be your own public address in **both** responses. If it shows a Cloudflare or Render address,
+lower the number; if the second response shows `1.2.3.4`, raise it.
+
 ## Adding your own workflow
 
 1. Write a step in `app/steps.py` (`fn(ctx, params)`, raise `PermanentError` for non-retryable problems) and
@@ -126,6 +161,8 @@ scan-style sample in `samples/pdf/`.
 - **Runs execute inside the request.** Fine for a demo; production would push runs onto a queue (Celery/RQ) with workers.
 - **"Hours saved" is an estimate** from `minutes_saved` in `workflows.json`; it's configuration, not measurement.
 - **OCR is English-only and works best on clear scans.** Add language packs (`tesseract-ocr-ara` for Arabic invoices) and a language setting to extend it.
+- **The public demo shares one workspace.** Every visitor sees everyone else's runs until the next wipe, which is why it warns
+  against uploading real documents. Per-visitor workspaces would be the proper fix.
 - **Mailbox intake is polling, not push.** It is simple and works everywhere; Gmail API push or a webhook would react faster. It has been tested against a fake IMAP server, so try it with your own account before demoing it.
 - **Dashboard is React 18 + TypeScript (Vite)**, source in `frontend/`. The built output is committed in `app/static`, so running the Python app needs no Node. To work on the UI: `cd frontend && npm install && npm run dev` (proxies `/api` to localhost:8000), then `npm run build` to refresh `app/static`. `npm test` runs the frontend unit tests.
 - The Claude-backed path is covered by tests using a stubbed client; test it with your own key before demoing it live.
@@ -139,4 +176,4 @@ scan-style sample in `samples/pdf/`.
 - Integrated the Claude API with deterministic parsing of identifiers, source-grounding checks on extracted values and
   graceful fallback, so hallucinated invoice data is routed to a human instead of being auto-approved.
 - Shipped a management dashboard (success rate, failures, estimated hours saved), automatic daily reports, an
-  n8n-compatible webhook, API-key auth, and an automated test suite (56 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
+  n8n-compatible webhook, API-key auth, and an automated test suite (80 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
