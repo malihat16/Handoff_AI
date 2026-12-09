@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from conftest import BASE_SETTINGS, ROOT, make_client
+from conftest import BASE_SETTINGS, FAKE_API_KEY, ROOT, make_client
 from app import evals
 from app.config import load_workflows
 from app.evals import EMAIL, FIELDS, INVOICE, same
@@ -285,9 +285,9 @@ def test_the_docker_image_ships_the_evaluation_documents():
 
 
 def test_api_evaluation_needs_the_api_key_when_one_is_set():
-    with make_client(settings={"api_key": "secret"}) as c:
+    with make_client(settings={"api_key": FAKE_API_KEY}) as c:
         assert c.get("/api/eval").status_code == 401
-        assert c.get("/api/eval", headers={"X-API-Key": "secret"}).status_code == 200
+        assert c.get("/api/eval", headers={"X-API-Key": FAKE_API_KEY}).status_code == 200
 
 
 # ----------------------------------------------------------------- the command line

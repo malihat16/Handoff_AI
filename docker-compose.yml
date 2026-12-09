@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: handoff
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-handoff}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
       POSTGRES_DB: handoff
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,7 +19,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://handoff:${POSTGRES_PASSWORD:-handoff}@db:5432/handoff
+      DATABASE_URL: postgresql://handoff:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/handoff
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       IMAP_HOST: ${IMAP_HOST:-}
       IMAP_USER: ${IMAP_USER:-}

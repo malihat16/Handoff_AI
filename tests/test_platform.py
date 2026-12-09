@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import make_client, sample, submit
+from conftest import FAKE_API_KEY, make_client, sample, submit
 from app.llm import AnthropicLLM, HeuristicLLM
 from app.steps import PermanentError, STEPS
 
@@ -131,11 +131,11 @@ def test_demo_seed_is_idempotent(client):
 
 # ----------------------------------------------------------------- auth & misc
 def test_api_key_protects_api_but_not_health_or_dashboard():
-    with make_client(settings={"api_key": "s3cret"}) as c:
+    with make_client(settings={"api_key": FAKE_API_KEY}) as c:
         assert c.get("/api/health").json()["auth_required"] is True
         assert c.get("/api/stats").status_code == 401
         assert c.get("/api/stats", headers={"X-API-Key": "wrong"}).status_code == 401
-        assert c.get("/api/stats", headers={"X-API-Key": "s3cret"}).status_code == 200
+        assert c.get("/api/stats", headers={"X-API-Key": FAKE_API_KEY}).status_code == 200
         assert c.get("/").status_code == 200
 
 
