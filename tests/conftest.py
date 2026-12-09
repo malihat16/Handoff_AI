@@ -1,3 +1,4 @@
+import secrets
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -13,6 +14,10 @@ from app.llm import HeuristicLLM  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 SAMPLES = ROOT / "samples"
+
+# Passwords and keys used by tests are generated on each run, so none is ever written into the repository.
+FAKE_PASSWORD = secrets.token_hex(8)
+FAKE_API_KEY = secrets.token_hex(8)
 
 BASE_SETTINGS = Settings(
     database_url="sqlite://",

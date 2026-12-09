@@ -3,7 +3,7 @@ import asyncio
 from dataclasses import replace
 
 import pytest
-from conftest import BASE_SETTINGS, make_client, sample
+from conftest import BASE_SETTINGS, FAKE_API_KEY, FAKE_PASSWORD, make_client, sample
 from fastapi.testclient import TestClient
 
 from app.config import load_settings
@@ -13,7 +13,7 @@ from app.llm import HeuristicLLM
 from app.main import create_app
 
 DEMO = dict(demo_mode=True, max_input_chars=500, max_upload_bytes=2048)
-MAIL = dict(imap_host="imap.test", imap_user="ops@example.com", imap_password="secret")
+MAIL = dict(imap_host="imap.test", imap_user="ops@example.com", imap_password=FAKE_PASSWORD)
 SECURITY_HEADERS = ("x-content-type-options", "x-frame-options", "referrer-policy", "permissions-policy")
 
 
@@ -118,7 +118,7 @@ def test_whoami_shows_which_address_the_server_trusts():
 
 
 def test_whoami_needs_no_api_key():
-    with make_client(settings=dict(api_key="secret")) as c:
+    with make_client(settings=dict(api_key=FAKE_API_KEY)) as c:
         assert c.get("/api/whoami").status_code == 200
         assert c.get("/api/stats").status_code == 401
 

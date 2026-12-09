@@ -20,7 +20,7 @@ pytest                          # 175 tests
 
 Click **Load demo data** in the dashboard to run sample e-mails and invoices. Upload `samples/pdf/palm_logistics_invoice.pdf` to try PDF extraction.
 
-- **Docker (Postgres + app):** `docker compose up --build`
+- **Docker (Postgres + app):** `echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env && docker compose up --build` (the database password is yours; none is shipped)
 - **Real LLM:** `export ANTHROPIC_API_KEY=...` (optional `LLM_MODEL`). Without a key, a deterministic heuristic engine is used, so it runs offline and tests are reproducible.
 
 ## Architecture

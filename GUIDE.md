@@ -91,13 +91,14 @@ Then reload the page; the rules engine and Claude appear side by side. Do this b
 ## 5. Run with Docker (optional)
 
 ```
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)" >> .env
 docker compose up --build
 ```
-Open http://localhost:8000. This starts the app together with a Postgres database.
+Open http://localhost:8000. This starts the app together with a Postgres database. The first line makes a random database password and saves it in `.env`. No password is shipped with the project, and `docker compose` refuses to start without one.
 
 The app image on its own (the one Render builds) has been built and run with a custom `PORT`: it starts, loads the sample data in demo mode,
-runs as a non-root user and reads scanned PDFs with OCR. The Postgres setup in `docker-compose.yml` has not been run end to end, so if it fails,
-copy the error output and ask for a fix. To try just the image with a throwaway SQLite file:
+runs as a non-root user and reads scanned PDFs with OCR. The Postgres setup in `docker-compose.yml` has also been run end to end: the app and Postgres start, the demo data loads into Postgres, and the app
+connects with the generated password while the old default is refused. To try just the image with a throwaway SQLite file:
 
 ```
 docker build -t handoff .

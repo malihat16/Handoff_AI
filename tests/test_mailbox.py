@@ -4,11 +4,11 @@ from dataclasses import replace
 from email.message import EmailMessage
 
 import pytest
-from conftest import BASE_SETTINGS, SAMPLES, make_client
+from conftest import BASE_SETTINGS, FAKE_PASSWORD, SAMPLES, make_client
 
 from app.mailbox import message_body, message_to_jobs
 
-MAIL = dict(imap_host="imap.test", imap_user="ops@example.com", imap_password="secret")
+MAIL = dict(imap_host="imap.test", imap_user="ops@example.com", imap_password=FAKE_PASSWORD)
 
 
 class FakeIMAP:
@@ -26,7 +26,7 @@ class FakeIMAP:
     def login(self, user, password):
         if self.fail_login:
             raise imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials (Failure)")
-        assert (user, password) == ("ops@example.com", "secret")
+        assert (user, password) == ("ops@example.com", FAKE_PASSWORD)
 
     def select(self, folder):
         return "OK", [b"1"]

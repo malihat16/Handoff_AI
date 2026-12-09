@@ -5,6 +5,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from sqlalchemy.engine import URL
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 try:  # pick up a local .env file; real environment variables always win
@@ -54,6 +56,25 @@ def _normalise_db_url(url: str) -> str:
     return url
 
 
+def _database_url() -> str:
+    """DATABASE_URL if set, else Postgres built from its parts, else a local SQLite file.
+
+    The parts form (POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD, ...) is what `docker compose` uses, so a password
+    never has to be written inside a URL, and special characters in it are escaped correctly."""
+    url = os.getenv("DATABASE_URL")
+    if url:
+        return _normalise_db_url(url)
+    host = os.getenv("POSTGRES_HOST")
+    if host:
+        password = os.getenv("POSTGRES_PASSWORD")
+        if not password:
+            raise ValueError("POSTGRES_HOST is set but POSTGRES_PASSWORD is not. Choose a database password (see .env.example).")
+        return URL.create("postgresql+psycopg2", username=os.getenv("POSTGRES_USER") or "handoff", password=password,
+                          host=host, port=_int("POSTGRES_PORT", 5432),
+                          database=os.getenv("POSTGRES_DB") or "handoff").render_as_string(hide_password=False)
+    return f"sqlite:///{BASE_DIR / 'handoff.db'}"
+
+
 def _flag(name: str, default: bool = False) -> bool:
     value = os.getenv(name)
     return default if value in (None, "") else value.strip().lower() in ("1", "true", "yes", "on")
@@ -66,10 +87,9 @@ def _int(name: str, default: int) -> int:
 
 def load_settings() -> Settings:
     demo = _flag("DEMO_MODE")
-    url = os.getenv("DATABASE_URL") or f"sqlite:///{BASE_DIR / 'handoff.db'}"
     hour = os.getenv("DAILY_REPORT_HOUR_UTC")
     return Settings(
-        database_url=_normalise_db_url(url),
+        database_url=_database_url(),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
         llm_model=os.getenv("LLM_MODEL", "claude-sonnet-5-5"),
         api_key=os.getenv("API_KEY") or None,
