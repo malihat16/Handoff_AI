@@ -1,81 +1,55 @@
 # Handoff AI
 
-A configurable AI workflow-automation platform. It ingests e-mails and invoices (text or PDF), uses an LLM to
-classify and extract structured data, applies business rules, asks a human for approval when needed, updates
-downstream systems (CRM, invoice ledger, task list, notifications) and reports on the results.
+A configurable AI workflow-automation platform. It ingests e-mails and invoices (text or PDF), uses an LLM to classify and extract structured data, applies business rules, asks a human for approval when needed, updates downstream systems, and reports on results.
 
-Two complete workflows ship out of the box, defined in [`workflows.json`](workflows.json):
+Two workflows ship out of the box, defined in [`workflows.json`](workflows.json):
 
-| Workflow | What it does |
+| Workflow | Steps |
 |---|---|
-| `email_to_crm` | classify e-mail → upsert CRM contact → **hold complaints for human review** → create prioritised task → notify |
-| `invoice_to_approval` | extract fields → validate (required fields, arithmetic, currency) → block duplicates → save → **approval if total > 1,000 or low confidence** → mark approved → notify |
+| `email_to_crm` | classify e-mail → upsert CRM contact → hold complaints for review → create prioritised task → notify |
+| `invoice_to_approval` | extract fields → validate → block duplicates → save → approval if total > 1,000 or low confidence → notify |
 
 ## Quick start
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
-uvicorn app.asgi:app --reload        # open http://localhost:8000
-pytest                               # 175 tests
+uvicorn app.asgi:app --reload   # http://localhost:8000
+pytest                          # 175 tests
 ```
 
-Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals
-waiting, a duplicate invoice caught and a bad invoice failed, so every feature has something to show.
-Upload `samples/pdf/palm_logistics_invoice.pdf` to see PDF extraction.
+Click **Load demo data** in the dashboard to run sample e-mails and invoices. Upload `samples/pdf/palm_logistics_invoice.pdf` to try PDF extraction.
 
-**With Docker (Postgres + app):** `docker compose up --build` → http://localhost:8000
-
-**With a real LLM:** `export ANTHROPIC_API_KEY=...` (optional `LLM_MODEL`). Without a key, a deterministic
-heuristic engine is used, so the project always runs offline and tests are reproducible.
+- **Docker (Postgres + app):** `docker compose up --build`
+- **Real LLM:** `export ANTHROPIC_API_KEY=...` (optional `LLM_MODEL`). Without a key, a deterministic heuristic engine is used, so it runs offline and tests are reproducible.
 
 ## Architecture
 
 ```
-  e-mail text / PDF / webhook (n8n)          ┌────────────────────────────────────┐
-  ───────────────────────────────►  FastAPI  │  Engine (app/engine.py)            │
-                                      API    │   • dedup by content hash          │
-                                             │   • runs steps from workflows.json │
- Dashboard (React SPA, app/static) ◄─────┘       │   • retry + exponential backoff    │
-                                             │   • pause/resume for approvals     │
-        Step library (app/steps.py)  ◄───────┤   • per-step logs, durations       │
-        classify · extract · validate        └──────────────┬─────────────────────┘
-        approve · upsert · task · notify                    │
-                       │                                    ▼
-              LLM layer (app/llm.py)               SQLAlchemy → SQLite / PostgreSQL
-              Claude API  ⇄  heuristic fallback    runs · logs · contacts · tasks · invoices · notifications
+ e-mail / PDF / webhook ──► FastAPI ──► Engine (app/engine.py) ──► SQLAlchemy (SQLite / Postgres)
+                                          • runs steps from workflows.json
+ React dashboard ◄────────────────        • retries, pause/resume, per-step logs
+                                          └► Steps (app/steps.py) ► LLM layer (Claude ⇄ heuristic fallback)
 ```
 
-### Design decisions worth talking about
+## Key design decisions
 
-- **Workflows are data, not code.** A workflow is an ordered list of registered steps plus parameters
-  (approval thresholds, templates). Changing the invoice threshold or adding a notification is a JSON edit.
-  Unknown steps are rejected at startup.
-- **Reliability.** Steps raising `PermanentError` (bad input, duplicates) fail fast; anything else is treated as
-  transient and retried with exponential backoff. A failed step is rolled back, so no partial writes. Run state is
-  snapshotted after every step, so a failed run can be **resumed from the failed step** and an approval pause
-  survives restarts. Steps are idempotent, so retries never create duplicate tasks or invoices.
-- **Duplicate prevention at two levels.** Identical inputs (whitespace-insensitive) return the existing run;
-  the same invoice number from the same vendor in a *different* layout is caught by the validator.
-- **Human in the loop.** Approval conditions are declarative (`gt`, `lt`, `in`, `eq`). Pending invoices are saved
-  *before* approval so duplicates are blocked even while waiting; rejecting frees the invoice number again.
-- **Defence against LLM mistakes.** The model never supplies identifiers it could invent: sender e-mail is parsed
-  deterministically. Every invoice value any engine returns (vendor, number, dates, amounts) is checked against the
-  source document, and one that cannot be found sends the invoice to a human even if it is small and the model was
-  confident; that is a declarative approval rule, so it appears in Settings and names the values in the approver's
-  reason. The Claude path also caps its confidence at 0.3 when the number or total is not grounded. Prompts treat documents as untrusted data (prompt-injection aware), and any API/parse error
-  falls back to the heuristic engine and is recorded in the run log.
-- **Measured, not assumed.** A labelled set and a harness score every engine and replay its answers through the real approval
-  rules, which is how the "silent errors" above were found (see Measuring the AI). Per-value evidence shows reviewers where each value came from.
-- **Security basics.** Optional `API_KEY` (constant-time compare), upload size/type limits, non-root container,
-  dashboard is React, which escapes all e-mail content by default (no raw HTML injection anywhere).
+- **Workflows are data, not code.** Ordered steps plus parameters in JSON; unknown steps are rejected at startup.
+- **Reliable by default.** Permanent errors fail fast, transient ones retry with exponential backoff. Failed steps roll back, runs can resume from the failed step, and steps are idempotent.
+- **Duplicate prevention.** Identical inputs return the existing run; the same invoice number from the same vendor is caught by the validator.
+- **Human in the loop.** Declarative approval conditions (`gt`, `lt`, `in`, `eq`, `nonempty`); pending invoices are saved first so duplicates are blocked while waiting.
+- **Guarding against LLM mistakes.** Sender e-mails are parsed deterministically. Every invoice value an engine returns (vendor, number, dates, amounts) is checked against the source text, and one that cannot be found sends the invoice to a person whatever the total or confidence. That is a declarative approval rule, so it shows in Settings and the approver's reason names the values; the Claude path also caps confidence at 0.3 when the number or total is not grounded. Documents are treated as untrusted input, and API errors fall back to the heuristic engine.
+- **Measured, not assumed.** A hand-labelled set and a harness score every engine and replay its answers through the real approval rules to count "silent errors" (see Measuring the AI). Per-value evidence shows reviewers where each value came from.
+- **Security basics.** Optional `API_KEY`, upload limits, non-root container, React-escaped output.
 
-## API (OpenAPI docs at `/docs`)
+## API
+
+Docs at `/docs`.
 
 ```bash
 # submit text
 curl -X POST localhost:8000/api/runs -H 'content-type: application/json' \
-  -d '{"workflow":"email_to_crm","text":"From: Jo <jo@acme.com>\nSubject: Quote please\n\nHi, pricing for 20 users?"}'
+  -d '{"workflow":"email_to_crm","text":"From: Jo <jo@acme.com>\nSubject: Quote please\n\nPricing for 20 users?"}'
 
 # submit a PDF
 curl -X POST localhost:8000/api/runs/upload -F workflow=invoice_to_approval -F file=@samples/pdf/palm_logistics_invoice.pdf
@@ -84,14 +58,9 @@ curl -X POST localhost:8000/api/runs/upload -F workflow=invoice_to_approval -F f
 curl -X POST localhost:8000/api/runs/7/approve -H 'content-type: application/json' -d '{"approver":"hammad"}'
 curl -X POST localhost:8000/api/runs/7/reject
 curl -X POST localhost:8000/api/runs/9/retry
-
-# n8n / Zapier: an "HTTP Request" node can POST here
-curl -X POST localhost:8000/api/webhooks/email_to_crm -H 'content-type: application/json' -d '{"text":"...","source":"n8n"}'
 ```
 
-Other endpoints: `GET /api/runs`, `/api/runs/{id}`, `/api/stats`, `/api/reports/daily`,
-`POST /api/reports/daily/send`, `/api/data/{contacts|tasks|invoices|notifications}`, `/api/workflows`, `/api/health`.
-Set `DAILY_REPORT_HOUR_UTC=5` to queue the daily report automatically every day.
+Also: `GET /api/runs`, `/api/stats`, `/api/reports/daily`, `/api/data/{contacts|tasks|invoices|notifications}`, `/api/workflows`, `/api/health`, and `POST /api/webhooks/{workflow}` for n8n/Zapier. Set `DAILY_REPORT_HOUR_UTC` to queue a daily report.
 
 ## Mailbox intake (IMAP / Gmail)
 
@@ -196,14 +165,16 @@ curl -H 'X-Forwarded-For: 1.2.3.4' https://YOUR-APP.onrender.com/api/whoami
 `client_ip` must be your own public address in **both** responses. If it shows a Cloudflare or Render address,
 lower the number; if the second response shows `1.2.3.4`, raise it.
 
-## Adding your own workflow
+## Adding a workflow
 
-1. Write a step in `app/steps.py` (`fn(ctx, params)`, raise `PermanentError` for non-retryable problems) and
-   register it in `STEPS`.
-2. Add a workflow to `workflows.json` using your steps.
-3. It appears in the dashboard and API immediately.
+1. Write a step in `app/steps.py` (`fn(ctx, params)`, raise `PermanentError` for non-retryable problems) and register it in `STEPS`.
+2. Add a workflow to `workflows.json`. It shows up in the dashboard and API immediately.
 
-## Honest limitations (and what I'd do next)
+## Frontend
+
+React 18 + TypeScript (Vite) in `frontend/`. The built output is committed in `app/static`, so running the Python app needs no Node. To work on the UI: `cd frontend && npm install && npm run dev`, then `npm run build`. `npm test` runs the frontend unit tests.
+
+## Limitations / next steps
 
 - **Notifications are an outbox table.** Slack/e-mail delivery is stubbed; wiring real delivery is one step function.
 - **The "CRM" is a local table.** Swap `upsert_contact` for a HubSpot/Salesforce REST call to integrate a real one.
@@ -219,20 +190,4 @@ lower the number; if the second response shows `1.2.3.4`, raise it.
 - **The public demo shares one workspace.** Every visitor sees everyone else's runs until the next wipe, which is why it warns
   against uploading real documents. Per-visitor workspaces would be the proper fix.
 - **Mailbox intake is polling, not push.** It is simple and works everywhere; Gmail API push or a webhook would react faster. It has been tested against a fake IMAP server, so try it with your own account before demoing it.
-- **Dashboard is React 18 + TypeScript (Vite)**, source in `frontend/`. The built output is committed in `app/static`, so running the Python app needs no Node. To work on the UI: `cd frontend && npm install && npm run dev` (proxies `/api` to localhost:8000), then `npm run build` to refresh `app/static`. `npm test` runs the frontend unit tests.
 - The Claude-backed path is covered by tests using a stubbed client; test it with your own key before demoing it live.
-
-## CV bullets (edit to taste)
-
-- Built **Handoff AI**, a configurable workflow-automation platform (Python, FastAPI, SQLAlchemy, PostgreSQL, Docker)
-  that turns e-mails and PDF invoices into CRM updates, tasks and approved invoices using LLM classification and extraction.
-- Designed a JSON-configured, resumable workflow engine with exponential-backoff retries, transient/permanent error
-  handling, idempotent steps, duplicate prevention and human-approval gates.
-- Integrated the Claude API with deterministic parsing of identifiers, source-grounding checks on extracted values and
-  graceful fallback, so hallucinated invoice data is routed to a human instead of being auto-approved.
-- Shipped a management dashboard (success rate, failures, estimated hours saved), automatic daily reports, an
-  n8n-compatible webhook, API-key auth, and an automated test suite (175 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.
-- Built an evaluation harness: 46 hand-labelled documents written to break extraction, per-field accuracy, a confusion matrix, and a replay of every answer through the
-  real approval rules that separates mistakes a person would see from "silent errors". It showed that the baseline rules engine let 13 of its 23 mistakes through unseen, and
-  led to a check that sends any value not found in the document to a person.
-- Added per-value evidence to the review screen: each extracted value is linked to the text that supports it, and values the model could not have read are flagged.
