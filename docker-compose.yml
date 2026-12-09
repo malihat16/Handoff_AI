@@ -3,7 +3,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: handoff
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_PASSWORD:                # no value here: it is taken from your .env file (see .env.example)
       POSTGRES_DB: handoff
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,7 +19,11 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://handoff:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/handoff
+      DATABASE_URL: ""                  # empty on purpose: the image sets a SQLite default that would otherwise win
+      POSTGRES_HOST: db                 # the app builds its own database URL from these parts
+      POSTGRES_USER: handoff
+      POSTGRES_PASSWORD:                # taken from your .env file, the same one the database uses
+      POSTGRES_DB: handoff
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       IMAP_HOST: ${IMAP_HOST:-}
       IMAP_USER: ${IMAP_USER:-}
