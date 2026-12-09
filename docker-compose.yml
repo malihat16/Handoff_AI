@@ -21,6 +21,11 @@ services:
     environment:
       DATABASE_URL: postgresql://handoff:${POSTGRES_PASSWORD:-handoff}@db:5432/handoff
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IMAP_HOST: ${IMAP_HOST:-}
+      IMAP_USER: ${IMAP_USER:-}
+      IMAP_PASSWORD: ${IMAP_PASSWORD:-}
+      IMAP_FOLDER: ${IMAP_FOLDER:-INBOX}
+      IMAP_POLL_SECONDS: ${IMAP_POLL_SECONDS:-60}
       LLM_MODEL: ${LLM_MODEL:-claude-sonnet-5-5}
       API_KEY: ${API_KEY:-}
       MAX_RETRIES: ${MAX_RETRIES:-3}

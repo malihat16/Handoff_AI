@@ -69,6 +69,8 @@ def render(template: str, data: dict) -> str:
 
 
 def _condition_hit(cond: dict, data: dict) -> str | None:
+    if cond.get("enabled") is False:      # switched off in the rules editor
+        return None
     if cond.get("always"):
         return "always requires approval"
     field_name = cond.get("field", "")

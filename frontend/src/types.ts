@@ -189,3 +189,67 @@ export interface NotificationRow {
 }
 
 export type RecordKind = 'contacts' | 'tasks' | 'invoices' | 'notifications';
+
+export interface RuleCondition {
+  index: number;
+  kind: 'above' | 'below' | 'one_of' | 'other';
+  field: string;
+  label: string;
+  enabled: boolean;
+  value?: number | string[];
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  hint?: string;
+}
+
+export interface WorkflowRules {
+  workflow: string;
+  description: string;
+  minutes_saved: number;
+  reason: string;
+  editable: boolean;
+  conditions: RuleCondition[];
+  customised: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface RulesResponse {
+  workflows: WorkflowRules[];
+  intents: string[];
+}
+
+export interface RulesEdit {
+  minutes_saved: number;
+  reason: string;
+  conditions: { index: number; enabled: boolean; value?: number | string[] }[];
+  updated_by?: string;
+}
+
+export interface MailEvent {
+  at: string;
+  subject: string;
+  from: string;
+  outcome: string;
+  ok: boolean;
+}
+
+export interface MailboxStatus {
+  configured: boolean;
+  host: string | null;
+  user: string | null;
+  folder: string;
+  poll_seconds: number;
+  lookback_days: number;
+  last_checked: string | null;
+  last_error: string | null;
+  imported_total: number;
+  recent: MailEvent[];
+}
+
+export interface MailboxPoll {
+  result: { seen: number; runs: number; duplicates: number; skipped: number };
+  status: MailboxStatus;
+}

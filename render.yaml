@@ -18,3 +18,9 @@ services:
           property: connectionString
       - key: ANTHROPIC_API_KEY
         sync: false        # Render asks for this when you create the Blueprint; leave blank for the rules engine
+      - key: IMAP_HOST
+        sync: false        # optional: e.g. imap.gmail.com
+      - key: IMAP_USER
+        sync: false
+      - key: IMAP_PASSWORD
+        sync: false        # Gmail: an app password

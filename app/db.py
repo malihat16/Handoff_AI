@@ -124,6 +124,17 @@ class Notification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class RuleOverride(Base):
+    """Approval-rule edits made in the UI, layered over workflows.json."""
+
+    __tablename__ = "rule_overrides"
+
+    workflow: Mapped[str] = mapped_column(String(64), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Database:
     def __init__(self, url: str):
         kwargs: dict = {"pool_pre_ping": True}

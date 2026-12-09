@@ -54,6 +54,22 @@ Open http://localhost:8000. The top bar says "Built-in rules engine". That is th
 
 Handoff checks every value Claude returns against the original text. If Claude invents something, the run falls back to the rules engine and low confidence is shown.
 
+## 4b. Read your inbox (optional)
+
+1. In `.env`, set `IMAP_HOST=imap.gmail.com`, `IMAP_USER=you@gmail.com` and `IMAP_PASSWORD=` a Gmail app password (Google Account, Security, 2-Step Verification, App passwords).
+2. Restart the server and open **Settings**. The Mailbox card shows when it last checked. Click **Check now** to try it right away.
+3. Send yourself an email, or an email with a PDF invoice attached. It becomes a run within a minute.
+
+Only unread mail from the last two days is read, and mail is marked read only after Handoff has handled it.
+
+## 4c. Change the approval rules
+
+Open **Settings**, change a threshold (for example invoices above 5,000 instead of 1,000), and click **Save changes**. New runs use it at once. **Reset to defaults** undoes your edits.
+
+## 4d. Scanned PDFs
+
+Scanned invoices are read with OCR. Locally, install Tesseract once: `brew install tesseract` (Mac) or `sudo apt install tesseract-ocr` (Linux). On Windows install it from https://github.com/UB-Mannheim/tesseract/wiki and add it to PATH. Docker and Render already include it. Try `samples/pdf/palm_logistics_scanned.pdf`.
+
 ## 5. Run with Docker (optional, untested by me)
 
 ```
@@ -67,7 +83,7 @@ Open http://localhost:8000. If it fails, copy the error output and ask for a fix
 pip install -r requirements-dev.txt
 pytest -q
 ```
-Expected: 39 passed.
+Expected: all tests pass (OCR tests are skipped if Tesseract is not installed).
 
 ## 7. Edit the UI (optional)
 

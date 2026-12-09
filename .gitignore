@@ -1,0 +1,21 @@
+# Python
+.venv/
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data and secrets (never commit these)
+handoff.db
+handoff.db-journal
+.env
+
+# Node
+node_modules/
+frontend/*.tsbuildinfo
+
+# OS / editor / tooling
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

@@ -1,6 +1,8 @@
 # Handoff AI
 
-A configurable AI workflow-automation platform. It ingests e-mails and invoices (text or PDF), uses an LLM to classify and extract structured data, applies business rules, asks a human for approval when needed, updates downstream systems (CRM, invoice ledger, task list, notifications) and reports on the results.
+A configurable AI workflow-automation platform. It ingests e-mails and invoices (text or PDF), uses an LLM to
+classify and extract structured data, applies business rules, asks a human for approval when needed, updates
+downstream systems (CRM, invoice ledger, task list, notifications) and reports on the results.
 
 Two complete workflows ship out of the box, defined in [`workflows.json`](workflows.json):
 
@@ -15,10 +17,11 @@ Two complete workflows ship out of the box, defined in [`workflows.json`](workfl
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 uvicorn app.asgi:app --reload        # open http://localhost:8000
-pytest                               # 33 tests
+pytest                               # 56 tests
 ```
 
-Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals waiting, a duplicate invoice caught and a bad invoice failed, so every feature has something to show.
+Click **Load demo data** in the dashboard: it runs 5 sample e-mails and 5 sample invoices, leaving approvals
+waiting, a duplicate invoice caught and a bad invoice failed, so every feature has something to show.
 Upload `samples/pdf/palm_logistics_invoice.pdf` to see PDF extraction.
 
 **With Docker (Postgres + app):** `docker compose up --build` → http://localhost:8000
@@ -87,7 +90,30 @@ Other endpoints: `GET /api/runs`, `/api/runs/{id}`, `/api/stats`, `/api/reports/
 `POST /api/reports/daily/send`, `/api/data/{contacts|tasks|invoices|notifications}`, `/api/workflows`, `/api/health`.
 Set `DAILY_REPORT_HOUR_UTC=5` to queue the daily report automatically every day.
 
+## Mailbox intake (IMAP / Gmail)
+
+Set `IMAP_HOST`, `IMAP_USER` and `IMAP_PASSWORD` (for Gmail, an
+[app password](https://myaccount.google.com/apppasswords), not your normal one) and Handoff checks the inbox every
+`IMAP_POLL_SECONDS` seconds. Mail with a PDF attached runs as an invoice, everything else runs as Email to CRM.
+Safety rules: only unread mail from the last `IMAP_LOOKBACK_DAYS` days is read, at most `IMAP_MAX_PER_POLL` messages per
+check, mail is fetched with `BODY.PEEK` and marked read only after Handoff has dealt with it, and a message it cannot use
+(for example a corrupt PDF) is reported in Settings instead of being retried forever. `POST /api/mailbox/poll` (or **Check now** in Settings)
+runs a check on demand, and `GET /api/mailbox` shows the status.
+
+## Approval rules editor
+
+Settings, then Approval rules, edits the thresholds in `workflows.json` (invoice total, AI confidence, which email topics need a person)
+and the time-saved estimate. Edits are validated, stored in the database as overrides (the file is never modified), apply to new
+runs immediately, and **Reset to defaults** removes them. API: `GET /api/rules`, `PUT` and `DELETE /api/rules/{workflow}`.
+
+## OCR for scanned PDFs
+
+A PDF with no text layer is rendered with `pypdfium2` and read with Tesseract (`pytesseract`). The Docker image installs `tesseract-ocr`;
+locally install it with `brew install tesseract` or `sudo apt install tesseract-ocr`. `python scripts/make_scanned_pdf.py` regenerates the
+scan-style sample in `samples/pdf/`.
+
 ## Adding your own workflow
+
 1. Write a step in `app/steps.py` (`fn(ctx, params)`, raise `PermanentError` for non-retryable problems) and
    register it in `STEPS`.
 2. Add a workflow to `workflows.json` using your steps.
@@ -99,7 +125,8 @@ Set `DAILY_REPORT_HOUR_UTC=5` to queue the daily report automatically every day.
 - **The "CRM" is a local table.** Swap `upsert_contact` for a HubSpot/Salesforce REST call to integrate a real one.
 - **Runs execute inside the request.** Fine for a demo; production would push runs onto a queue (Celery/RQ) with workers.
 - **"Hours saved" is an estimate** from `minutes_saved` in `workflows.json`; it's configuration, not measurement.
-- **PDFs must contain text.** Scanned images need an OCR step.
+- **OCR is English-only and works best on clear scans.** Add language packs (`tesseract-ocr-ara` for Arabic invoices) and a language setting to extend it.
+- **Mailbox intake is polling, not push.** It is simple and works everywhere; Gmail API push or a webhook would react faster. It has been tested against a fake IMAP server, so try it with your own account before demoing it.
 - **Dashboard is React 18 + TypeScript (Vite)**, source in `frontend/`. The built output is committed in `app/static`, so running the Python app needs no Node. To work on the UI: `cd frontend && npm install && npm run dev` (proxies `/api` to localhost:8000), then `npm run build` to refresh `app/static`. `npm test` runs the frontend unit tests.
 - The Claude-backed path is covered by tests using a stubbed client; test it with your own key before demoing it live.
 
@@ -112,4 +139,4 @@ Set `DAILY_REPORT_HOUR_UTC=5` to queue the daily report automatically every day.
 - Integrated the Claude API with deterministic parsing of identifiers, source-grounding checks on extracted values and
   graceful fallback, so hallucinated invoice data is routed to a human instead of being auto-approved.
 - Shipped a management dashboard (success rate, failures, estimated hours saved), automatic daily reports, an
-  n8n-compatible webhook, API-key auth, and a 33-test automated suite.
+  n8n-compatible webhook, API-key auth, and an automated test suite (56 tests), mailbox intake over IMAP, OCR for scanned invoices and a UI for editing approval rules.

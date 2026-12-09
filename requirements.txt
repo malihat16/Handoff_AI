@@ -7,3 +7,6 @@ pypdf>=4.2
 anthropic>=0.40
 psycopg2-binary>=2.9
 python-dotenv>=1.0
+pypdfium2>=4.30
+pytesseract>=0.3.10
+pillow>=10.0

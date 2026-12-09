@@ -16,6 +16,7 @@ const PAGES: { icon: IconName; href: string; name: string; text: string }[] = [
   { icon: 'route', href: '#/runs', name: 'Runs', text: 'Every job ever processed. Search, filter, and open one to see each step and the log.' },
   { icon: 'database', href: '#/records', name: 'Records', text: 'The contacts, tasks, invoices and notifications Handoff created.' },
   { icon: 'report', href: '#/reports', name: 'Daily report', text: 'A day in numbers, with anything that still needs attention.' },
+  { icon: 'sliders', href: '#/settings', name: 'Settings', text: 'Connect your inbox, and change which jobs need your approval.' },
 ];
 
 const WORDS: [string, string][] = [
@@ -36,8 +37,9 @@ const FAQ: [string, string][] = [
   ['What happens when I reject?', 'The run stops as Rejected. Invoices are marked rejected and no payment notification is queued. Your name and note are kept on the run.'],
   ['Why does a resent invoice say Duplicate blocked?', 'Handoff matches vendor and invoice number. If it has seen the invoice before it refuses to save it twice and points you to the original run.'],
   ['Does it send my data anywhere?', 'With the built-in rules engine, nothing leaves the server. With a Claude key, the email or invoice text is sent to Anthropic’s API to be read.'],
-  ['Which files can I upload?', 'Emails as .txt, .eml or .md, and invoices as PDFs with selectable text. Scanned image PDFs are not read yet; paste the text instead.'],
-  ['Can I change the rules or add a workflow?', 'Yes. Workflows, thresholds and time-saved values live in workflows.json. Restart the server after editing it.'],
+  ['Which files can I upload?', 'Emails as .txt, .eml or .md, and invoices as PDFs. Scanned PDFs are read with OCR, so a clear scan works. A blurry photo may not.'],
+  ['Can I change what needs approval?', 'Yes. Open Settings, change a threshold or switch a rule off, and save. New runs use it straight away. Reset to defaults puts back the original rules.'],
+  ['Can it read my email inbox?', 'Yes. Connect any IMAP mailbox in Settings (for Gmail, use an app password). New unread mail becomes runs, and a message is only marked read after Handoff has dealt with it.'],
   ['Is the demo data real?', 'No. It is made-up sample emails and invoices, and running Load demo data twice does not create duplicates.'],
 ];
 
@@ -51,7 +53,8 @@ const KEYS: [string, string][] = [
 const FIXES: [string, string][] = [
   ['“Server unreachable” in the top bar', 'The Python server is not running or crashed. Start it again with uvicorn app.asgi:app --port 8000.'],
   ['An API key box appears', 'The server was started with an API_KEY set. Enter the same value in API key (bottom of the sidebar).'],
-  ['A PDF produced no data', 'It is probably a scan. Paste the invoice text instead, or export a text PDF.'],
+  ['A PDF produced no data', 'The scan may be too blurry for OCR. Try a clearer scan, or paste the invoice text instead.'],
+  ['The mailbox says the login was rejected', 'Gmail needs an app password, not your normal one. See Settings for the steps.'],
   ['A run is Failed', 'Open it. The red banner names the step and the reason. Fix the data and click Retry.'],
   ['Nothing shows on Overview', 'Click Load demo data in the top bar, or run a workflow.'],
 ];

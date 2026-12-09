@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
+import copy
 import hmac
+import logging
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -12,10 +14,12 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .config import BASE_DIR, Settings, load_settings, load_workflows
-from .db import Contact, Database, Invoice, Notification, Run, Task
+from .db import Contact, Database, Invoice, Notification, RuleOverride, Run, Task
 from .engine import Engine, EngineError
 from .ingest import extract_text
+from . import rules as rules_mod
 from .llm import build_llm
+from .mailbox import Mailbox, MailSettings
 from .reports import compute_stats, daily_report, send_daily_report
 from .serializers import row_to_dict, run_to_dict
 from .steps import STEPS
@@ -34,6 +38,19 @@ class RunIn(BaseModel):
 class WebhookIn(BaseModel):
     text: str = Field(min_length=1, max_length=200_000)
     source: str = "webhook"
+
+
+class RuleEdit(BaseModel):
+    index: int
+    enabled: bool | None = None
+    value: float | list[str] | None = None
+
+
+class RulesIn(BaseModel):
+    minutes_saved: int | None = None
+    reason: str | None = Field(default=None, max_length=200)
+    conditions: list[RuleEdit] = []
+    updated_by: str | None = Field(default=None, max_length=120)
 
 
 class DecisionIn(BaseModel):
@@ -57,20 +74,45 @@ async def _report_loop(database: Database, workflows: dict, hour: int) -> None:
 
 def create_app(settings: Settings | None = None, llm=None, database_url: str | None = None,
                steps: dict | None = None, workflows: dict | None = None,
-               backoff: float | None = None) -> FastAPI:
+               backoff: float | None = None, imap_factory=None) -> FastAPI:
     settings = settings or load_settings()
     database = Database(database_url or settings.database_url)
     llm = llm or build_llm(settings.anthropic_api_key, settings.llm_model)
     wf_config = workflows if workflows is not None else load_workflows(settings.workflows_path)
+    default_config = copy.deepcopy(wf_config)       # what workflows.json says, kept for "reset"
+    with database.sessionmaker() as _db:
+        rules_mod.load_overrides(_db, wf_config)
     engine = Engine(wf_config, steps or STEPS, llm, max_retries=settings.max_retries,
                     backoff=settings.retry_backoff if backoff is None else backoff)
+
+    mailbox = Mailbox(
+        MailSettings(host=settings.imap_host, port=settings.imap_port, user=settings.imap_user,
+                     password=settings.imap_password, folder=settings.imap_folder,
+                     poll_seconds=settings.imap_poll_seconds, lookback_days=settings.imap_lookback_days,
+                     max_per_poll=settings.imap_max_per_poll, use_ssl=settings.imap_ssl),
+        database, engine, imap_factory=imap_factory)
+
+    async def _mail_loop() -> None:
+        while True:
+            try:
+                await asyncio.to_thread(mailbox.poll_once)
+            except EngineError:
+                pass                                   # already recorded in mailbox.last_error
+            except Exception:  # noqa: BLE001 - keep the loop alive whatever happens
+                logging.getLogger("handoff.mailbox").exception("Unexpected mailbox error")
+            await asyncio.sleep(settings.imap_poll_seconds)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         task = None
+        mail_task = asyncio.create_task(_mail_loop()) if mailbox.settings.configured else None
         if settings.daily_report_hour_utc is not None:
             task = asyncio.create_task(_report_loop(database, wf_config, settings.daily_report_hour_utc))
         yield
+        if mail_task:
+            mail_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await mail_task
         if task:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -120,6 +162,46 @@ def create_app(settings: Settings | None = None, llm=None, database_url: str | N
              "minutes_saved": wf.get("minutes_saved", 0), "steps": [s["step"] for s in wf["steps"]]}
             for name, wf in wf_config.items()
         ]
+
+    @api.get("/mailbox")
+    def mailbox_status():
+        return mailbox.status()
+
+    @api.post("/mailbox/poll")
+    def mailbox_poll():
+        return {"result": mailbox.poll_once(), "status": mailbox.status()}
+
+    @api.get("/rules")
+    def get_rules(db: Session = Depends(get_db)):
+        overrides = {o.workflow: o for o in db.query(RuleOverride).all()}
+        return {"workflows": [rules_mod.describe(n, wf, default_config[n], overrides.get(n))
+                              for n, wf in wf_config.items()],
+                "intents": list(rules_mod.INTENTS)}
+
+    def _rule_view(db: Session, name: str) -> dict:
+        return rules_mod.describe(name, wf_config[name], default_config[name], db.get(RuleOverride, name))
+
+    @api.put("/rules/{workflow}")
+    def put_rules(workflow: str, body: RulesIn, db: Session = Depends(get_db)):
+        if workflow not in wf_config:
+            raise HTTPException(status_code=404, detail=f"Unknown workflow '{workflow}'")
+        payload = body.model_dump(exclude_none=True, exclude={"updated_by"})
+        payload["conditions"] = [c.model_dump(exclude_none=True) for c in body.conditions]
+        data = rules_mod.build_override(wf_config[workflow], payload)
+        rules_mod.apply_override(wf_config[workflow], data)
+        rules_mod.save_override(db, workflow, data, body.updated_by)
+        return _rule_view(db, workflow)
+
+    @api.delete("/rules/{workflow}")
+    def reset_rules(workflow: str, db: Session = Depends(get_db)):
+        if workflow not in wf_config:
+            raise HTTPException(status_code=404, detail=f"Unknown workflow '{workflow}'")
+        row = db.get(RuleOverride, workflow)
+        if row is not None:
+            db.delete(row)
+            db.commit()
+        rules_mod.restore_defaults(wf_config[workflow], default_config[workflow])
+        return _rule_view(db, workflow)
 
     @api.post("/runs", status_code=201)
     def create_run(body: RunIn, response: Response, db: Session = Depends(get_db)):
